@@ -49,7 +49,9 @@ fi
 if [ ! -x scripts/validate.sh ]; then
   mpb_deny "PreToolUse" "Commit refused: scripts/validate.sh is missing or not executable, so this commit cannot be validated. Restore it, or set MPB_SKIP_COMMIT_GATE=1 and disclose it in the pass report."
 fi
-PATH="$HOME/.cargo/bin:/usr/local/cargo/bin:$PATH"
+# Prefer ~/.cargo/bin; also admit rust-docker / Actions (SE-117). Tests that
+# hide the toolchain set MPB_GATE_PATH_PREFIX to only an empty HOME bin.
+PATH="${MPB_GATE_PATH_PREFIX:-$HOME/.cargo/bin:/usr/local/cargo/bin}:$PATH"
 
 mode=--quick
 if [ -n "$(git status --porcelain -- crates src tests fixtures locales data scripts .claude Cargo.lock Cargo.toml 2>/dev/null | head -1)" ]; then

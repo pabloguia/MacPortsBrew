@@ -361,7 +361,10 @@ touched_paths() {
 }
 
 if [ -f Cargo.toml ] && [ -x scripts/validate.sh ]; then
-  PATH="$HOME/.cargo/bin:/usr/local/cargo/bin:$PATH"
+  # Prefer ~/.cargo/bin; also admit rust-docker / Actions (SE-117). Cargo-absent
+  # constructed cases override via MPB_GATE_PATH_PREFIX so an empty HOME can
+  # still hide the toolchain (test-hooks).
+  PATH="${MPB_GATE_PATH_PREFIX:-$HOME/.cargo/bin:/usr/local/cargo/bin}:$PATH"
   touched="$(touched_paths)"
   if command -v cargo >/dev/null 2>&1; then
     # Since 2026-10-03 (SE-093) the turn-end gate runs --quick only; the test

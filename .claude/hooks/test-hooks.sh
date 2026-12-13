@@ -251,13 +251,16 @@ gate_case() {  # gate_case <label> <expected rc> <needle> <dir> [env...]
 
 # `HOME` points at an empty directory because the gate prepends
 # `$HOME/.cargo/bin` itself: a stripped `PATH` alone does not hide a toolchain.
+# MPB_GATE_PATH_PREFIX skips the rust-docker `/usr/local/cargo/bin` default so
+# these cases can still assert "cargo absent" on CI images that ship cargo there.
 nohome="$(mktemp -d)"
+mkdir -p "$nohome/.cargo/bin"
 
 # 1. No toolchain, and this turn touched code. The checks did not run, which is
 #    not the same as passing.
 d="$(scratch_repo)"; : > "$d/crates/changed.rs"
 gate_case "stop gate fails when code changed and cargo is absent" block \
-  "cargo is not on PATH, and this turn" "$d" PATH=/usr/bin:/bin HOME="$nohome"
+  "cargo is not on PATH, and this turn" "$d" PATH=/usr/bin:/bin HOME="$nohome" MPB_GATE_PATH_PREFIX="$nohome/.cargo/bin"
 rm -rf "$d"
 
 # 2. The same, after committing it. A committed change is still a change this
@@ -266,18 +269,18 @@ d="$(scratch_repo)"; : > "$d/crates/changed.rs"
 git -C "$d" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
 git -C "$d" -c user.email=t@t -c user.name=t commit -qm work >/dev/null 2>&1
 gate_case "stop gate sees a change committed mid-turn" block \
-  "cargo is not on PATH, and this turn" "$d" PATH=/usr/bin:/bin HOME="$nohome"
+  "cargo is not on PATH, and this turn" "$d" PATH=/usr/bin:/bin HOME="$nohome" MPB_GATE_PATH_PREFIX="$nohome/.cargo/bin"
 rm -rf "$d"
 
 # 3. No toolchain and nothing touched: a documentation turn is not held
 #    hostage, and nothing may be reported as verified either.
 d="$(scratch_repo)"
 gate_case "stop gate warns when nothing changed and cargo is absent" 0 \
-  "do not report anything as verified" "$d" PATH=/usr/bin:/bin HOME="$nohome"
+  "do not report anything as verified" "$d" PATH=/usr/bin:/bin HOME="$nohome" MPB_GATE_PATH_PREFIX="$nohome/.cargo/bin"
 
 # 4. And an explicit request for the tests is not answered with a warning.
 gate_case "stop gate honours MPB_GATE_FULL when cargo is absent" block \
-  "cargo is not on PATH" "$d" PATH=/usr/bin:/bin HOME="$nohome" MPB_GATE_FULL=1
+  "cargo is not on PATH" "$d" PATH=/usr/bin:/bin HOME="$nohome" MPB_GATE_PATH_PREFIX="$nohome/.cargo/bin" MPB_GATE_FULL=1
 rm -rf "$d"
 rm -rf "$nohome"
 
@@ -306,14 +309,14 @@ rm -rf "$broken"
 # not depend on whether this suite itself is running under Actions.
 d="$(scratch_repo)"; chmod -x "$d/scripts/validate.sh"
 out="$(printf '{}' | env GITHUB_ACTIONS=true CLAUDE_PROJECT_DIR="$d" "$HERE/stop-gate.sh" 2>&1)"; rc=$?
-if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q '"decision": "block"'; then
+if [ "$rc" -eq 1 ] && grep -q '"decision": "block"' <<< "$out"; then
   pass=$((pass + 1))
 else
   failures+=("stop gate under GITHUB_ACTIONS exits 1 on block: rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-120)")
 fi
 # Empty GITHUB_ACTIONS (not unset via env -u: macOS env varies) so -n is false.
 out="$(printf '{}' | env GITHUB_ACTIONS= CLAUDE_PROJECT_DIR="$d" "$HERE/stop-gate.sh" 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '"decision": "block"'; then
+if [ "$rc" -eq 0 ] && grep -q '"decision": "block"' <<< "$out"; then
   pass=$((pass + 1))
 else
   failures+=("stop gate without GITHUB_ACTIONS exits 0 on block: rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-120)")
@@ -334,10 +337,10 @@ _tap_got="$(
   . "$HERE/lib.sh"
   mpb_validate_failure_tail "$_tap_sample" 20
 )"
-if printf '%s' "$_tap_got" | grep -q 'could not compile' \
-  && printf '%s' "$_tap_got" | grep -q 'validate: FAILED' \
-  && ! printf '%s' "$_tap_got" | grep -qE '^  ok[[:space:]]{2}' \
-  && ! printf '%s' "$_tap_got" | grep -q 'Compiling'; then
+if grep -q 'could not compile' <<< "$_tap_got" \
+  && grep -q 'validate: FAILED' <<< "$_tap_got" \
+  && ! grep -qE '^  ok[[:space:]]{2}' <<< "$_tap_got" \
+  && ! grep -q 'Compiling' <<< "$_tap_got"; then
   pass=$((pass + 1))
 else
   failures+=("mpb_validate_failure_tail keeps the failure and drops TAP ok: $(printf '%s' "$_tap_got" | tr '\n' ';' | cut -c1-160)")
