@@ -10,7 +10,15 @@
 
 #![deny(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]
 
+use std::convert::TryInto;
 use std::os::fd::{AsRawFd, BorrowedFd};
+
+/// `flock.l_type` is `c_short`. Darwin's `F_*` constants already are; Linux
+/// `libc` 0.2 types them as `c_int`. Conversion is identity on Darwin and
+/// fail-closed (`None` / `Unknown`) if a constant does not fit.
+fn as_flock_type(value: impl TryInto<libc::c_short>) -> Option<libc::c_short> {
+    value.try_into().ok()
+}
 
 /// What the kernel answered for one open file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,11 +50,14 @@ pub(super) fn held(fd: BorrowedFd<'_>) -> LockState {
     let Ok(whence) = libc::c_short::try_from(libc::SEEK_SET) else {
         return LockState::Unknown;
     };
+    let Some(lock_type) = as_flock_type(libc::F_WRLCK) else {
+        return LockState::Unknown;
+    };
     let mut fl = libc::flock {
         l_start: 0,
         l_len: 0,
         l_pid: 0,
-        l_type: libc::F_WRLCK,
+        l_type: lock_type,
         l_whence: whence,
     };
     let query: *mut libc::flock = &raw mut fl;
@@ -65,9 +76,11 @@ pub(super) fn held(fd: BorrowedFd<'_>) -> LockState {
 
 /// What a returned `l_type` means: a closed set, anything else unknown.
 fn classify(l_type: libc::c_short) -> LockState {
-    match l_type {
-        libc::F_UNLCK => LockState::NotHeld,
-        libc::F_RDLCK | libc::F_WRLCK => LockState::Held,
+    match Some(l_type) {
+        t if t == as_flock_type(libc::F_UNLCK) => LockState::NotHeld,
+        t if t == as_flock_type(libc::F_RDLCK) || t == as_flock_type(libc::F_WRLCK) => {
+            LockState::Held
+        }
         _ => LockState::Unknown,
     }
 }
@@ -90,10 +103,18 @@ mod tests {
     #[test]
     fn a_returned_lock_type_outside_the_three_is_unknown_either_way() {
         // Mutants 3 and 3b: an unexpected value read as held, or as not held.
-        assert_eq!(classify(libc::F_UNLCK), LockState::NotHeld);
-        assert_eq!(classify(libc::F_RDLCK), LockState::Held);
-        assert_eq!(classify(libc::F_WRLCK), LockState::Held);
-        assert_eq!(classify(0), LockState::Unknown);
+        let unlck = as_flock_type(libc::F_UNLCK).expect("F_UNLCK fits flock.l_type");
+        let rdlck = as_flock_type(libc::F_RDLCK).expect("F_RDLCK fits flock.l_type");
+        let wrlck = as_flock_type(libc::F_WRLCK).expect("F_WRLCK fits flock.l_type");
+        assert_eq!(classify(unlck), LockState::NotHeld);
+        assert_eq!(classify(rdlck), LockState::Held);
+        assert_eq!(classify(wrlck), LockState::Held);
+        // Linux `F_RDLCK` is 0; pick a value that is none of the three on this
+        // target instead of assuming Darwin's numbering.
+        let outside = (libc::c_short::MIN..=libc::c_short::MAX)
+            .find(|v| *v != unlck && *v != rdlck && *v != wrlck)
+            .expect("a value outside the three lock types");
+        assert_eq!(classify(outside), LockState::Unknown);
         assert_eq!(classify(99), LockState::Unknown);
     }
 

@@ -1524,6 +1524,7 @@ fn passing_the_byte_bound_says_so() {
 // The second mutation proof (`b70f512`): each closes the survivor it names.
 
 /// A name of exactly `length` bytes under `prefix`.
+#[cfg(target_os = "macos")]
 fn name_of_length(prefix: &Path, length: usize) -> Vec<u8> {
     let mut name = prefix.as_os_str().as_bytes().to_vec();
     name.push(b'/');
