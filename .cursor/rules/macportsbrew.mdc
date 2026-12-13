@@ -1,0 +1,13 @@
+---
+description: MacPortsBrew orientation for Cursor / Grok Build agents
+globs:
+alwaysApply: true
+---
+
+Read `AGENTS.md` first. Do not duplicate the specification here.
+
+- Tier 1 invariants (`docs/spec/01-invariants.md`) are not yours to change.
+- `scripts/validate.sh` is the one definition of valid; do not add checks elsewhere.
+- Cloud Linux: no live Homebrew/MacPorts. Provider work is on Pablo's Mac checkout.
+- Topic-branch pushes only (SE-099). Cloud `origin` with `x-access-token` cannot push; push from Mac.
+- Guarded paths need `MPB_ALLOW_GUARD_EDIT=1` in the user message for that turn.

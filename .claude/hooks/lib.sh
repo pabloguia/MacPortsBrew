@@ -142,7 +142,9 @@ print(json.dumps({"systemMessage":sys.argv[1]}))
 # Block the stop with the documented form: exit 0 and a decision object on
 # stdout. The exit-2-and-stderr form is read differently when the stderr text
 # looks like a missing-file report, and compiler output often does (tooling
-# recheck 2026-10-17, item 6). The caller exits 0 after calling this.
+# recheck 2026-10-17, item 6). Callers normally exit 0 after this; under
+# GitHub Actions they must call mpb_stop_exit_after_block instead so the
+# Actions step is red when the gate blocks.
 mpb_block() {
   local text="$1"
   if mpb_have jq; then
@@ -153,6 +155,44 @@ import json, sys
 print(json.dumps({"decision":"block","reason":sys.argv[1]}))
 ' "$text"
   fi
+}
+
+# After mpb_block: Claude Code needs exit 0; GitHub Actions needs exit 1 when
+# the gate blocked, or the Repository gate step stays green while validate
+# failed. Key only on GITHUB_ACTIONS — not CI=true, which cloud agent VMs set.
+mpb_stop_exit_after_block() {
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    exit 1
+  fi
+  exit 0
+}
+
+# mpb_validate_failure_tail <validate-output> [line-count]
+# Strip cargo progress and TAP-passing constructed cases so a stop/commit paste
+# shows the real failure. `scripts/test-gates.sh` and friends print
+# `  ok    <label>` (note ok) for planted drifts that correctly failed; those
+# lines filled the old `tail -60` and hid clippy / shellcheck / cargo-deny
+# (observed on Linux cloud Stop pastes and CI run 45733490007). Keep `FAIL`
+# rows and `not ok`. Default line count matches the Stop gate; commit-gate
+# passes 40.
+mpb_validate_failure_tail() {
+  local text="$1" lines="${2:-60}"
+  # awk, not grep -v: under `set -o pipefail` a grep that filters every
+  # line exits 1 and aborts the pipeline before tail/sed run.
+  printf '%s\n' "$text" | awk -v home="${HOME}" -v n="$lines" '
+    /^[[:space:]]*(Compiling|Checking|Finished|Running|Blocking)/ { next }
+    /^  ok[[:space:]][[:space:]]/ { next }
+    { kept[++c] = $0 }
+    END {
+      start = c - n + 1
+      if (start < 1) start = 1
+      for (i = start; i <= c; i++) {
+        line = kept[i]
+        if (home != "") gsub(home, "~", line)
+        print line
+      }
+    }
+  '
 }
 
 # mpb_realpath <path>: canonical absolute path with symlinks resolved, so a

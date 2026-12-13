@@ -213,7 +213,7 @@ not apply to what a subprocess does. Two layers, deliberately.
 | `PreToolUse(Edit\|Write\|NotebookEdit)` | Deny writes outside the repository into provider prefixes, shell configuration and system paths. |
 | `PostToolUse(Edit\|Write)` | Cheap per-file checks only: format, lint, JSON validity, link resolution, SPDX header. Never blocks; findings are delivered as `additionalContext`, because exit-0 stderr from this event reaches nobody. |
 | `PreToolUse(Bash)`, `git commit` | The definition-of-done gate where it binds: `scripts/validate.sh` before every commit (the default mode when code changed), refusing the commit while it fails (SE-093). |
-| `Stop` | The fast half of that gate: `validate.sh --quick` at every turn end. Blocks the turn ending while an objective check fails. |
+| `Stop` | The fast half of that gate: `validate.sh --quick` at every turn end. Blocks the turn ending while an objective check fails. Failure pastes strip cargo progress and TAP-passing constructed cases. Under GitHub Actions the hook exits non-zero after a block so the Repository gate step is red (SE-116); Claude Code still receives exit 0 with `{"decision":"block"}`. |
 
 **MUST.** A guard hook that cannot read its input **fails closed** — both when
 the JSON parser is missing and when the input does not parse. "The parser was

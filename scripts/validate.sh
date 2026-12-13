@@ -75,8 +75,17 @@ step "release workflow"; run scripts/check-release-workflow.sh
 # Shellcheck ran only in CI and in the post-edit hook, which reports rather
 # than fails - so a directive on the wrong line left the workflow's first
 # step exiting 1, unseen, because CI had never run (F-44, F-12). Same
-# invocation as the workflow, so the two cannot disagree.
-step "shellcheck";   run shellcheck -x -P SCRIPTDIR .claude/hooks/*.sh scripts/*.sh
+# invocation as the workflow, so the two cannot disagree. Name a missing
+# binary explicitly: the Stop gate's PATH is `$HOME/.cargo/bin` first, and a
+# bare `command not found` was buried under TAP `ok` lines in the failure
+# paste (Cursor cloud Linux, 2026-12-13). Need 0.11.x for this tree.
+step "shellcheck"
+if ! command -v shellcheck >/dev/null 2>&1; then
+  printf 'shellcheck is not on PATH (need 0.11.x). Install it so Stop can find it under ~/.cargo/bin, or pin it in the Cursor Cloud Agents environment Dashboard.\n' >&2
+  fail=1
+else
+  run shellcheck -x -P SCRIPTDIR .claude/hooks/*.sh scripts/*.sh
+fi
 
 # The gates' own constructed-input tests. Two of the parsers here were shipped,
 # passed against the tree, and found broken afterwards by someone building an

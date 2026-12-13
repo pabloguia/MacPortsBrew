@@ -1873,6 +1873,20 @@ change is made. Silent deviation remains the one unrecoverable error.
 - Architectural impact: K-3: none above the command line; the planner already took the fate as data (K-2). K-4: the domain gains `ConfirmationLevel` and the plan's `sourceOwnership`; the witness gains its level, and the gate two variants (ordinals 32 and 33).
 - Compatibility impact: A command-line default changes; no schema version moves; `--retain-source` keeps parsing. K-4: `plan.v2` gains an additive field and `migrate.v2`'s `gateRefusals` two additive values, under the schemas' own rule; every plan digest moves, because `sourceOwnership` is digested. No release has shipped. If v0.1.0 is tagged after K-3, it carries this default, and SE-109's "if v0.1.0 ships before part K" no longer applies. K-5: `confirmation` in three documents and `removalDigest` in `migrate.v2`, additive, and a new error identifier `NO_SCRIPT_ROUTE` (exit 2); a script that passed `--plan-digest` alone for a removing plan is now refused, which no released build allowed to run.
 
+## SE-116 — Stop-gate failure pastes name the real failure; GitHub Actions sees a red step
+- Status: accepted
+- Date / Pass: 2026-12-13 / Grok Build autonomy (guard-edit armed)
+- Original assumption: the Stop and commit gates paste the last N lines of a failed `validate.sh` after stripping cargo progress, and the Stop hook always exits 0 with `{"decision":"block"}` so Claude Code can continue the turn.
+- Change:
+  - **Failure pastes drop TAP-passing constructed cases.** `mpb_validate_failure_tail` in `.claude/hooks/lib.sh` also strips lines matching `^  ok[[:space:]]{2}` (the `note ok` form from `scripts/test-gates.sh` and friends). Stop and commit gates both use it. Planted drifts that correctly failed were filling `tail -60` and hiding clippy, missing shellcheck, and cargo-deny.
+  - **Under `GITHUB_ACTIONS`, a block exits 1.** Claude Code still gets exit 0 with the decision object. The Repository gate step in `.github/workflows/repository-validation.yml` runs the same script; exit 0 left ubuntu green while validate had failed (main 2026-11-26 getlk; PR #94 cargo-deny before the lock bump). Key only on `GITHUB_ACTIONS`, not `CI=true` (cloud agent VMs set the latter).
+  - **Missing shellcheck is named.** `validate.sh` prints an explicit PATH / 0.11.x message instead of a bare `command not found`.
+- Rationale: an autonomous agent cannot fix what the paste does not show, and CI that marks a failed validate as success is not the authority the workflow claims to be.
+- Evidence: Stop pastes on Cursor cloud Linux (2026-12-13) showing only TAP `ok` lines then `validate: FAILED`; CI job 139621017717 (main) and 151225162029 (PR #94) with stop-gate `"decision":"block"` and step conclusion success until cargo-deny failed separately; `.claude/hooks/test-hooks.sh` cases for exit 1 under `GITHUB_ACTIONS=true`, exit 0 without it, and the tail filter.
+- User impact: none on the product. Agents and CI see clearer failures.
+- Architectural impact: none on the product; the Stop contract gains an Actions-only exit branch.
+- Compatibility impact: any external caller that assumed Stop always exits 0 under Actions must treat exit 1 with a block JSON as the same refusal. Hook tests accept both forms when `GITHUB_ACTIONS` is set.
+
 ## SE-115 — Work order 16 part I: layer 4, consented
 - Status: experimental: I-stage wrote the gate's part (below); each later slice amends this entry in its own pull request, and I-9 completes it with everything `docs/passes/16-plans/I.md` D15 lists. `docs/passes/16-plans/I.md` is the design.
 - Date / Pass: 2026-11-22, work order 16 part I (I-stage).

@@ -7,10 +7,12 @@
 # work". Prose in a prompt is not a way; a hook that refuses to let the turn end
 # is. A block hands the reason back to the agent, which then fixes the problem
 # instead of reporting success. The form is the documented one: exit 0 with
-# {"decision":"block","reason":...} on stdout. (Exit 2 with the reason on stderr
-# was used before 2026-10-18; a stderr text that reads like a missing-file
-# report is treated as a non-blocking error, and compiler output often does.)
-# The reason is also written to stderr, for the log.
+# {"decision":"block","reason":...} on stdout for Claude Code. (Exit 2 with the
+# reason on stderr was used before 2026-10-18; a stderr text that reads like a
+# missing-file report is treated as a non-blocking error, and compiler output
+# often does.) Under GitHub Actions the same script exits 1 after the block so
+# the Repository gate step fails (SE-116). The reason is also written to
+# stderr, for the log.
 #
 # Rules for what belongs here:
 #   - Only objective, machine-checkable failures block. Judgement calls warn.
@@ -45,7 +47,7 @@ if ! cd "$ROOT"; then
   echo "MacPortsBrew stop gate: cannot enter '$ROOT', so no check ran. That is not" >&2
   echo "the same as passing. Fix CLAUDE_PROJECT_DIR and try again." >&2
   mpb_block "MacPortsBrew stop gate: cannot enter '$ROOT', so no check ran. That is not the same as passing. Fix CLAUDE_PROJECT_DIR and try again."
-  exit 0
+  mpb_stop_exit_after_block
 fi
 
 # The escape hatch leaves a trace. It is legitimate - a gate with none gets
@@ -373,8 +375,9 @@ if [ -f Cargo.toml ] && [ -x scripts/validate.sh ]; then
     if ! validate_out="$(scripts/validate.sh "$mode" 2>&1)"; then
       # Redact the home path before this reaches the transcript: the same rule
       # `doctor --report` follows in docs/spec/06-cli-and-ux.md, applied to the
-      # agent's own output.
-      fail+=("scripts/validate.sh $mode fails:"$'\n'"$(grep -vE '^\s*(Compiling|Checking|Finished|Running|Blocking)' <<< "$validate_out" | tail -60 | sed "s#${HOME}#~#g")")
+      # agent's own output. Drop TAP-passing constructed cases so the paste is
+      # the failure, not sixty green planted drifts (mpb_validate_failure_tail).
+      fail+=("scripts/validate.sh $mode fails:"$'\n'"$(mpb_validate_failure_tail "$validate_out" 60)")
     fi
   else
     # A warning here, and the previous pass concluded from it that this machine
@@ -437,7 +440,7 @@ if [ ${#fail[@]} -gt 0 ]; then
   reason="$(printf 'MacPortsBrew stop gate - the turn cannot end with these unresolved:\n'; printf '  %s\n' "${fail[@]}"; printf 'Fix them, or explain in your report why each is acceptable and rerun with MPB_SKIP_STOP_GATE=1.\n')"
   [ "$REENTRY" = "true" ] && reason="$reason"$'\n'"This is a repeated block; Claude Code ends the turn anyway after ${CLAUDE_CODE_STOP_HOOK_BLOCK_CAP:-8} consecutive blocks, and the report must say so."
   mpb_block "$reason"
-  exit 0
+  mpb_stop_exit_after_block
 fi
 
 # Warnings must not prolong the turn (additionalContext on Stop would), so
