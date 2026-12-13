@@ -88,7 +88,9 @@ if [ "$rc" -eq 124 ]; then
   mpb_deny "PreToolUse" "Commit refused: scripts/validate.sh $mode did not finish within ${DEADLINE}s, and a hook that runs out of time lets the commit through. Run it by hand to see why it is slow, then commit again."
 fi
 if [ "$rc" -ne 0 ]; then
-  tail_out="$(printf '%s\n' "$out" | grep -vE '^\s*(Compiling|Checking|Finished|Running|Blocking)' | tail -40 | sed "s#${HOME}#~#g")"
+  # Same filter as the Stop gate: hide cargo progress and TAP-passing
+  # constructed cases so the denial names the real failure.
+  tail_out="$(mpb_validate_failure_tail "$out" 40)"
   mpb_deny "PreToolUse" "Commit refused: scripts/validate.sh $mode fails, and every commit here must pass it. Fix the failure, then commit again.
 $tail_out"
 fi

@@ -35,7 +35,10 @@ go in [`docs/research/`](docs/research/README.md); dated facts go in
   deployment-target check to stay green and, if the floor moves, an ADR.
 - **`jq` and `python3`** — required by `scripts/capture-fixture.sh` and by the
   validation scripts.
-- **`shellcheck`** — for the hook and script checks.
+- **`shellcheck` 0.11.x** — for the hook and script checks. The Stop gate
+  prepends `~/.cargo/bin` to `PATH`; put the binary there (or pin it in the
+  Cursor Cloud Agents environment Dashboard) so a cloud Linux session does not
+  fail `--quick` with `command not found`.
 - **`cargo-llvm-cov`** — for `scripts/check-coverage.sh`, which enforces the
   floors in [`docs/spec/07-quality-and-testing.md`](docs/spec/07-quality-and-testing.md).
   CI installs it from a pinned action; locally it is one command:

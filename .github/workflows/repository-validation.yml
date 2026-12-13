@@ -63,6 +63,9 @@ jobs:
           CLAUDE_PROJECT_DIR: ${{ github.workspace }}
           # CI is the authority: the full suite, not the changed-files subset.
           MPB_GATE_FULL: "1"
+          # GITHUB_ACTIONS is set by the runner. stop-gate.sh exits 1 after a
+          # block here so this step fails when validate fails (SE-116); Claude
+          # Code still receives exit 0 with {"decision":"block"}.
         run: .claude/hooks/stop-gate.sh
 
       # The LICENSE digest and the support-matrix check moved into
