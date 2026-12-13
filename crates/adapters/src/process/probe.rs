@@ -1040,5 +1040,5 @@ fn probe_with(
     drop(scratch);
     answer(&run, unchanged)
 }
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests;

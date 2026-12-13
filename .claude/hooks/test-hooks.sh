@@ -48,10 +48,10 @@ assert() {
   out="$(printf '%s' "$json" | "$HERE/$hook" 2>&1)"
   rc=$?
   case "$expect" in
-    allow) [ "$rc" -eq 0 ] && ! printf '%s' "$out" | grep -Eq '"permissionDecision": *"deny"' && verdict=ok ;;
-    deny) [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -Eq '"permissionDecision": *"deny"' && json_ok "$out" && verdict=ok ;;
+    allow) [ "$rc" -eq 0 ] && ! grep -Eq '"permissionDecision": *"deny"' <<< "$out" && verdict=ok ;;
+    deny) [ "$rc" -eq 0 ] && grep -Eq '"permissionDecision": *"deny"' <<< "$out" && json_ok "$out" && verdict=ok ;;
     closed) [ "$rc" -eq 2 ] && verdict=ok ;;
-    context) [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '"additionalContext"' && json_ok "$out" && verdict=ok ;;
+    context) [ "$rc" -eq 0 ] && grep -q '"additionalContext"' <<< "$out" && json_ok "$out" && verdict=ok ;;
     exit0) [ "$rc" -eq 0 ] && verdict=ok ;;
     exit2) [ "$rc" -eq 2 ] && verdict=ok ;;
   esac
@@ -159,7 +159,7 @@ exit 0
 EOF
 out="$(bash "$probe" 2>&1)"
 rc=$?
-if [ "$rc" -eq 2 ] && ! printf '%s' "$out" | grep -q 'reached-after-helper'; then pass=$((pass + 1)); else failures+=("helper must exit the caller under set +e: rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-120)"); fi
+if [ "$rc" -eq 2 ] && ! grep -q 'reached-after-helper' <<< "$out"; then pass=$((pass + 1)); else failures+=("helper must exit the caller under set +e: rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-120)"); fi
 cat > "$probe" <<EOF
 #!/usr/bin/env bash
 set +e
@@ -170,7 +170,7 @@ mpb_field_or_fail_closed V '{"tool_input":{"command":"ls"}}' "tool_input.command
 [ "\$V" = "ls" ] && echo "value-set"
 EOF
 out="$(bash "$probe" 2>&1)"
-if printf '%s' "$out" | grep -q 'value-set'; then pass=$((pass + 1)); else failures+=("helper must set the variable in the caller's shell: $out"); fi
+if grep -q 'value-set' <<< "$out"; then pass=$((pass + 1)); else failures+=("helper must set the variable in the caller's shell: $out"); fi
 rm -f "$probe"
 
 # --- session start ----------------------------------------------------------
@@ -222,9 +222,9 @@ gate_in() {  # gate_in <dir> [env assignments...]
 }
 gate_rc_matches() {  # <rc> <want: 0|block> <output>
   if [ "$2" = "block" ]; then
-    [ "$1" -eq 0 ] && printf '%s' "$3" | grep -q '"decision": "block"'
+    [ "$1" -eq 0 ] && grep -q '"decision": "block"' <<< "$3"
   else
-    [ "$1" -eq "$2" ] && ! printf '%s' "$3" | grep -q '"decision": "block"'
+    [ "$1" -eq "$2" ] && ! grep -q '"decision": "block"' <<< "$3"
   fi
 }
 gate_case() {  # gate_case <label> <expected rc> <needle> <dir> [env...]
@@ -233,7 +233,7 @@ gate_case() {  # gate_case <label> <expected rc> <needle> <dir> [env...]
   out="$(gate_in "$@")"; rc=$?
   # A block is exit 0 with a decision object on stdout (the documented form);
   # `want=block` asks for that, `want=0` for a pass or a warning.
-  if gate_rc_matches "$rc" "$want" "$out" && printf '%s' "$out" | grep -q "$needle"; then
+  if gate_rc_matches "$rc" "$want" "$out" && grep -q "$needle" <<< "$out"; then
     pass=$((pass + 1))
   else
     failures+=("$label: expected rc=$want and \"$needle\", got rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-160)")
@@ -282,7 +282,7 @@ mkdir -p "$broken/.claude" "$broken/docs"
 printf 'see [missing](nowhere.md)\n' > "$broken/docs/broken.md"
 out="$(printf '{"stop_hook_active":true}' | CLAUDE_PROJECT_DIR="$broken" MPB_SKIP_STOP_GATE=0 "$HERE/stop-gate.sh" 2>&1)"
 rc=$?
-if gate_rc_matches "$rc" block "$out" && printf '%s' "$out" | grep -q 'Broken link' && printf '%s' "$out" | grep -q 'repeated block'; then
+if gate_rc_matches "$rc" block "$out" && grep -q 'Broken link' <<< "$out" && grep -q 'repeated block' <<< "$out"; then
   pass=$((pass + 1))
 else
   failures+=("stop gate blocks a broken tree and names re-entry: rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-160)")
@@ -300,7 +300,7 @@ boundary_case() {  # <label> <expected rc> <grep-needle-or-empty>
   local label="$1" want="$2" needle="$3" out rc
   out="$(printf '{}' | CLAUDE_PROJECT_DIR="$boundary" "$HERE/stop-gate.sh" 2>&1)"
   rc=$?
-  if gate_rc_matches "$rc" "$want" "$out" && { [ -z "$needle" ] || printf '%s' "$out" | grep -q "$needle"; }; then
+  if gate_rc_matches "$rc" "$want" "$out" && { [ -z "$needle" ] || grep -q "$needle" <<< "$out"; }; then
     pass=$((pass + 1))
   else
     failures+=("boundary: $label: rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-120)")
@@ -542,7 +542,7 @@ probe_awk_stub() {  # probe_awk_stub <label> <argument that makes it fail> <need
   printf '#!/bin/sh\nfor a; do [ "$a" = "%s" ] && exit 2; done\nexec /usr/bin/awk "$@"\n' "$2" > "$stub/awk"
   chmod +x "$stub/awk"
   out="$(printf '{}' | PATH="$stub:$PATH" CLAUDE_PROJECT_DIR="$boundary" "$HERE/stop-gate.sh" 2>&1)"; rc=$?
-  if gate_rc_matches "$rc" block "$out" && printf '%s' "$out" | grep -q "$3"; then
+  if gate_rc_matches "$rc" block "$out" && grep -q "$3" <<< "$out"; then
     pass=$((pass + 1))
   else
     failures+=("boundary: $1: rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-120)")
@@ -556,7 +556,7 @@ tool_stub() {  # tool_stub <tool> <label> <argument that makes it fail> <needle>
   chmod +x "$stub/$1"
   out="$(printf '{}' | PATH="$stub:$PATH" CLAUDE_PROJECT_DIR="$boundary" "$HERE/stop-gate.sh" 2>&1)"; rc=$?
   rm -f "$stub/$1"
-  if gate_rc_matches "$rc" block "$out" && printf '%s' "$out" | grep -q "$4"; then
+  if gate_rc_matches "$rc" block "$out" && grep -q "$4" <<< "$out"; then
     pass=$((pass + 1))
   else
     failures+=("boundary: $2: rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-120)")

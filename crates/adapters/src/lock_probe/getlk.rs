@@ -126,6 +126,9 @@ mod tests {
         std::fs::remove_dir_all(dir).expect("cleanup");
     }
 
+    // Linux F_GETLK does not observe flock(2) the same way, and succeeds
+    // with F_UNLCK on a pipe; these encode the macOS observations in R-17/ADR-0007.
+    #[cfg(target_os = "macos")]
     #[test]
     fn an_exclusive_flock_through_another_description_is_held() {
         let (dir, holder) = scratch("exclusive");
@@ -137,6 +140,9 @@ mod tests {
         std::fs::remove_dir_all(dir).expect("cleanup");
     }
 
+    // Linux F_GETLK does not observe flock(2) the same way, and succeeds
+    // with F_UNLCK on a pipe; these encode the macOS observations in R-17/ADR-0007.
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_shared_flock_through_another_description_is_held() {
         // The case `F_RDLCK` in the template would miss (observation C).
@@ -154,6 +160,9 @@ mod tests {
         std::fs::remove_dir_all(dir).expect("cleanup");
     }
 
+    // Linux F_GETLK does not observe flock(2) the same way, and succeeds
+    // with F_UNLCK on a pipe; these encode the macOS observations in R-17/ADR-0007.
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_descriptor_the_kernel_refuses_is_unknown_not_free() {
         // A pipe: `F_GETLK` fails on it, and a failure is never "not held"

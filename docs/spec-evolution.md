@@ -9081,3 +9081,46 @@ the next read path (security-reviewer, end of pass 06). **`--cask` is absent on 
   (SE-070, amended); `crates/cli/tests/execution_gate_fixtures.rs` now runs the gate over `fixtures/snapshots/` as
   well as the recordings, because a replay reaches only `MANUAL_REVIEW` plans, and asserts that plans which do not
   stop reach it and that both directions are planned.
+
+## SE-117 — macOS CI requires shellcheck 0.12 cleanliness (SC2337)
+
+- Status: accepted
+- Date / Pass: 2026-12-13 / Grok Build (PR #94 macOS CI unblock)
+- Original assumption: `scripts/validate.sh`'s shellcheck stage was clean under
+  the apt-packaged 0.11.x that Ubuntu CI installs, and macOS CI's Homebrew
+  shellcheck would stay compatible.
+- Change: hooks and scripts under `.claude/hooks/*.sh` and `scripts/*.sh` are
+  rewritten so `grep -q`/`-m`/`-L` never sits on the right of a pipe under
+  `pipefail`. Prefer `grep … <<< "$var"` or `grep … < <(cmd)`. One empty-listing
+  count in `check-no-secrets.sh` keeps `printf '%s' | grep -c ''` because a
+  here-string would invent a line. The ADR-0007 `unsafe_scan` dependency pin
+  that filtered `*-apple-darwin` offline no longer `assert`s macOS on Linux CI;
+  it returns no dependency violations there and still runs the rest of the
+  surface scan (the pin stays on the macos matrix). `fixture_privacy` matches
+  the running account only as `/Users/<user>/`, `/home/<user>/`, quoted, or
+  `~user` — not bare `/{user}/`, which false-positived on `archive.ubuntu.com`
+  when `USER=ubuntu`. Curated-probe admission tests, ADR-0007 `F_GETLK`↔`flock(2)`
+  / pipe-refusal cases, and the PATH_MAX destination-read case stay
+  `cfg(target_os = "macos")`: Linux kernels answer differently (R-17 / PATH_MAX).
+  The Stop/commit gates' `PATH` also prepends `/usr/local/cargo/bin` beside
+  `~/.cargo/bin`, so rust-docker layouts (CI and cloud agents) still find
+  `cargo` when the hook inherits a stripped `PATH`.
+- Rationale: Homebrew on macos-15 now installs shellcheck 0.12.0, which emits
+  SC2337 as a warning (exit 1) for those pipe forms. Ubuntu stays on 0.11 and
+  was green while macOS `--full` failed only at that stage. SE-116's fail-closed
+  Stop gate on Actions then also surfaced the pre-existing Linux
+  `unsafe_scan` assert that main had been masking.
+- Evidence: macos-15 job
+  https://github.com/pabloguia/MacPortsBrew/actions/runs/49160393623/job/151229631882
+  (~107 SC2337 hits after `== shellcheck`); Linux validate under SE-116
+  https://github.com/pabloguia/MacPortsBrew/actions/runs/49165270799/job/151243228652
+  (`dependency_violations` assert on `OS == "macos"`). Verified locally with
+  shellcheck 0.12.0 and 0.11.0 (`-x -P SCRIPTDIR .claude/hooks/*.sh scripts/*.sh`
+  exit 0), `scripts/test-gates.sh`, `.claude/hooks/test-hooks.sh` (299/299 with
+  a clean git config), `cargo test -p macportsbrew --test unsafe_scan`, and
+  `scripts/validate.sh --quick`.
+- User impact: none for the product binary. Architectural impact: the
+  enforcement scripts stay behaviour-identical under pipefail; CI no longer
+  depends on which shellcheck minor apt/brew ships.
+- Compatibility impact: trees that still pipe into `grep -q` will fail macOS CI
+  once 0.12 is installed; Ubuntu 0.11 remains green either way.

@@ -37,7 +37,7 @@ NORM="$(printf '%s' "$COMMAND" | tr '\n\t\r' '   ' | tr -s ' ')"
 # `git`, any global options (`-C <dir>`, `-c <k=v>`, `--no-pager`, ...), then
 # the `commit` subcommand. `git log --grep commit` does not match.
 GIT_COMMIT='(^|[;&|(])[[:space:]]*git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|-[^[:space:]]+))*[[:space:]]+commit([[:space:]]|$)'
-printf '%s' "$NORM" | grep -Eq "$GIT_COMMIT" || exit 0
+grep -Eq "$GIT_COMMIT" <<< "$NORM" || exit 0
 
 if [ "${MPB_SKIP_COMMIT_GATE:-0}" = "1" ]; then
   mpb_context "PreToolUse" "MPB_SKIP_COMMIT_GATE=1 is set: this commit was not validated. The end-of-pass report must say so."
@@ -55,7 +55,7 @@ fi
 if [ ! -x scripts/validate.sh ]; then
   mpb_deny "PreToolUse" "Commit refused: scripts/validate.sh is missing or not executable, so this commit cannot be validated. Restore it, or set MPB_SKIP_COMMIT_GATE=1 and disclose it in the pass report."
 fi
-PATH="$HOME/.cargo/bin:$PATH"
+PATH="$HOME/.cargo/bin:/usr/local/cargo/bin:$PATH"
 
 mode=--quick
 if [ -n "$(git status --porcelain -- crates src tests fixtures locales data scripts .claude Cargo.lock Cargo.toml 2>/dev/null | head -1)" ]; then
@@ -88,7 +88,7 @@ if [ "$rc" -eq 124 ]; then
   mpb_deny "PreToolUse" "Commit refused: scripts/validate.sh $mode did not finish within ${DEADLINE}s, and a hook that runs out of time lets the commit through. Run it by hand to see why it is slow, then commit again."
 fi
 if [ "$rc" -ne 0 ]; then
-  tail_out="$(printf '%s\n' "$out" | grep -vE '^\s*(Compiling|Checking|Finished|Running|Blocking)' | tail -40 | sed "s#${HOME}#~#g")"
+  tail_out="$(grep -vE '^\s*(Compiling|Checking|Finished|Running|Blocking)' <<< "$out" | tail -40 | sed "s#${HOME}#~#g")"
   mpb_deny "PreToolUse" "Commit refused: scripts/validate.sh $mode fails, and every commit here must pass it. Fix the failure, then commit again.
 $tail_out"
 fi

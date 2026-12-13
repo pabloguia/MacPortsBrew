@@ -53,9 +53,9 @@ for pair in $targets; do
     printf '%s\n' "$out" | tail -20 >&2
     exit 1
   fi
-  if printf '%s\n' "$out" | grep -qiE 'built for newer|was built for|deployment target'; then
+  if grep -qiE 'built for newer|was built for|deployment target' <<< "$out"; then
     echo "deployment-target: the linker or rustc warned about the deployment target for $target:" >&2
-    printf '%s\n' "$out" | grep -iE 'built for newer|was built for|deployment target' >&2
+    grep -iE 'built for newer|was built for|deployment target' >&2 <<< "$out"
     bad=1
   fi
   for bin in target/"$target"/release/macportsbrew target/"$target"/release/mpb; do

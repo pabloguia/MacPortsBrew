@@ -11,7 +11,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 bad=0
 while IFS= read -r f; do
   case "$(basename "$f")" in Cargo.toml|Cargo.lock) continue ;; esac
-  if ! head -5 "$f" | grep -q 'SPDX-License-Identifier: Apache-2.0'; then
+  if ! grep -q 'SPDX-License-Identifier: Apache-2.0' < <(head -5 "$f"); then
     echo "spdx: missing header: $f"
     bad=1
   fi

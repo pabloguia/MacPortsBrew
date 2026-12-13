@@ -1313,6 +1313,9 @@ fn each_ancestor_of_a_resolved_path_is_charged_to_the_bound() {
 
 /// 256 KB of path names nothing the system could open, so it costs no `stat` per
 /// ancestor and no entry in the cache, however many names use it.
+// PATH_MAX differs (1024 on macOS, 4096 on Linux); the bound this encodes is
+// the macOS observation the product runs under.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_path_over_the_systems_limit_is_unresolved_before_any_filesystem_call() {
     let scratch = Scratch::new();

@@ -444,6 +444,8 @@ mod tests {
         cleanup(&root);
     }
 
+    // Needs macOS F_GETLK↔flock interaction (R-17).
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_lock_held_on_any_entry_is_held_whatever_its_suffix() {
         let root = scratch("held");
@@ -539,6 +541,8 @@ mod tests {
         cleanup(&root);
     }
 
+    // Needs macOS F_GETLK↔flock interaction (R-17).
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_named_lock_file_is_held_free_or_missing() {
         let root = scratch("named");
@@ -682,6 +686,8 @@ mod tests {
         );
     }
 
+    // Needs macOS F_GETLK↔flock interaction (R-17).
+    #[cfg(target_os = "macos")]
     #[test]
     fn the_probe_samples_every_site_and_an_unknowable_one_none() {
         let root = scratch("probe");
@@ -708,6 +714,8 @@ mod tests {
         cleanup(&root);
     }
 
+    // Needs macOS F_GETLK↔flock interaction (R-17).
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_held_lock_outranks_a_stray_entry_or_a_failed_open_in_its_directory() {
         // The refusal must say "held", not send someone to tidy the directory
@@ -819,6 +827,8 @@ mod tests {
         assert_eq!(forward.surprise, backward.surprise);
     }
 
+    // Needs macOS F_GETLK↔flock interaction (R-17).
+    #[cfg(target_os = "macos")]
     #[test]
     fn invariant_06_the_lock_probe_needs_no_elevation() {
         // A `0444` file, locked and sampled as the test user: a read-only open
@@ -841,6 +851,7 @@ mod tests {
 
     /// Every entry under `dir`, with its kind, length, mode and modification
     /// time, recursively, in order.
+    #[cfg(target_os = "macos")]
     fn inventory(dir: &Path) -> Vec<(PathBuf, bool, u64, u32, i64, i64)> {
         let mut out = Vec::new();
         let mut stack = vec![dir.to_path_buf()];
@@ -865,6 +876,8 @@ mod tests {
         out
     }
 
+    // Needs macOS F_GETLK↔flock interaction (R-17).
+    #[cfg(target_os = "macos")]
     #[test]
     fn invariant_05_the_lock_probe_creates_nothing() {
         // A lock directory and a named lock file's directory, the named file

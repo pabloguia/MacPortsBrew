@@ -68,13 +68,13 @@ while IFS= read -r file; do
       bad=1
       continue
     fi
-    if ! printf '%s' "$after" | grep -Eq '^[0-9a-f]{40}$'; then
+    if ! grep -Eq '^[0-9a-f]{40}$' <<< "$after"; then
       echo "action-pins: not a 40-hex commit SHA: $file: $pin"
       bad=1
       continue
     fi
     repo="${pin%@*}"
-    if ! printf '%s' "$ALLOWED_REPOS" | grep -qx -- "$repo"; then
+    if ! grep -qx -- "$repo" <<< "$ALLOWED_REPOS"; then
       echo "action-pins: not an allow-listed action repository: $file: $repo"
       echo "action-pins:   add it to ALLOWED_REPOS in $0 if it is intended"
       bad=1
