@@ -9105,6 +9105,8 @@ the next read path (security-reviewer, end of pass 06). **`--cask` is absent on 
   The Stop/commit gates' `PATH` also prepends `/usr/local/cargo/bin` beside
   `~/.cargo/bin`, so rust-docker layouts (CI and cloud agents) still find
   `cargo` when the hook inherits a stripped `PATH`.
+  The push-guard origin check also admits an `x-access-token` HTTPS rewrite
+  of `pabloguia/MacPortsBrew`, which cloud agents inject via `url.*.insteadOf`.
 - Rationale: Homebrew on macos-15 now installs shellcheck 0.12.0, which emits
   SC2337 as a warning (exit 1) for those pipe forms. Ubuntu stays on 0.11 and
   was green while macOS `--full` failed only at that stage. SE-116's fail-closed

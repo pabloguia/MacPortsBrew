@@ -154,7 +154,9 @@ if grep -Eq "${SEP}git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-][^[:space:]]*)
     deny "Blocked: a push that names a URL or a path. Only the origin remote is allowed, and only when it is this project's repository."
   fi
   PUSH_URL="$(git -C "${CLAUDE_PROJECT_DIR:-.}" remote get-url origin 2>/dev/null || true)"
-  if ! grep -Eq '^(git@github\.com:|https://github\.com/)pabloguia/MacPortsBrew(\.git)?$' <<< "$PUSH_URL"; then
+  # Cloud agents rewrite origin through url.*.insteadOf to an
+  # x-access-token HTTPS URL; accept that form for this repository only.
+  if ! grep -Eq '^(git@github\.com:|https://(x-access-token:[^@]+@)?github\.com/)pabloguia/MacPortsBrew(\.git)?$' <<< "$PUSH_URL"; then
     deny "Blocked: the origin remote is not pabloguia/MacPortsBrew on GitHub (it is '${PUSH_URL:-unset}'), so this session does not push. Fix the remote, or push by hand."
   fi
   PUSH_BRANCH="$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
