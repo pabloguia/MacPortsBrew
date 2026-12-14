@@ -222,7 +222,15 @@ gate_in() {  # gate_in <dir> [env assignments...]
 }
 gate_rc_matches() {  # <rc> <want: 0|block> <output>
   if [ "$2" = "block" ]; then
-    [ "$1" -eq 0 ] && grep -q '"decision": "block"' <<< "$3"
+    # Claude Code: exit 0 with {"decision":"block"}. GitHub Actions: exit 1
+    # after the same JSON so the Repository gate step is red (SE-116).
+    # Here-string (not printf|grep -q): shellcheck 0.12 SC2337 under pipefail.
+    grep -q '"decision": "block"' <<< "$3" || return 1
+    if [ -n "${GITHUB_ACTIONS:-}" ]; then
+      [ "$1" -eq 1 ]
+    else
+      [ "$1" -eq 0 ]
+    fi
   else
     [ "$1" -eq "$2" ] && ! grep -q '"decision": "block"' <<< "$3"
   fi
@@ -231,8 +239,9 @@ gate_case() {  # gate_case <label> <expected rc> <needle> <dir> [env...]
   local label="$1" want="$2" needle="$3"; shift 3
   local out rc
   out="$(gate_in "$@")"; rc=$?
-  # A block is exit 0 with a decision object on stdout (the documented form);
-  # `want=block` asks for that, `want=0` for a pass or a warning.
+  # A block is a decision object on stdout; exit 0 for Claude Code, exit 1
+  # under GITHUB_ACTIONS (SE-116). `want=block` asks for that; `want=0` for a
+  # pass or a warning.
   if gate_rc_matches "$rc" "$want" "$out" && grep -q "$needle" <<< "$out"; then
     pass=$((pass + 1))
   else
@@ -242,13 +251,16 @@ gate_case() {  # gate_case <label> <expected rc> <needle> <dir> [env...]
 
 # `HOME` points at an empty directory because the gate prepends
 # `$HOME/.cargo/bin` itself: a stripped `PATH` alone does not hide a toolchain.
+# MPB_GATE_PATH_PREFIX skips the rust-docker `/usr/local/cargo/bin` default so
+# these cases can still assert "cargo absent" on CI images that ship cargo there.
 nohome="$(mktemp -d)"
+mkdir -p "$nohome/.cargo/bin"
 
 # 1. No toolchain, and this turn touched code. The checks did not run, which is
 #    not the same as passing.
 d="$(scratch_repo)"; : > "$d/crates/changed.rs"
 gate_case "stop gate fails when code changed and cargo is absent" block \
-  "cargo is not on PATH, and this turn" "$d" PATH=/usr/bin:/bin HOME="$nohome"
+  "cargo is not on PATH, and this turn" "$d" PATH=/usr/bin:/bin HOME="$nohome" MPB_GATE_PATH_PREFIX="$nohome/.cargo/bin"
 rm -rf "$d"
 
 # 2. The same, after committing it. A committed change is still a change this
@@ -257,18 +269,18 @@ d="$(scratch_repo)"; : > "$d/crates/changed.rs"
 git -C "$d" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
 git -C "$d" -c user.email=t@t -c user.name=t commit -qm work >/dev/null 2>&1
 gate_case "stop gate sees a change committed mid-turn" block \
-  "cargo is not on PATH, and this turn" "$d" PATH=/usr/bin:/bin HOME="$nohome"
+  "cargo is not on PATH, and this turn" "$d" PATH=/usr/bin:/bin HOME="$nohome" MPB_GATE_PATH_PREFIX="$nohome/.cargo/bin"
 rm -rf "$d"
 
 # 3. No toolchain and nothing touched: a documentation turn is not held
 #    hostage, and nothing may be reported as verified either.
 d="$(scratch_repo)"
 gate_case "stop gate warns when nothing changed and cargo is absent" 0 \
-  "do not report anything as verified" "$d" PATH=/usr/bin:/bin HOME="$nohome"
+  "do not report anything as verified" "$d" PATH=/usr/bin:/bin HOME="$nohome" MPB_GATE_PATH_PREFIX="$nohome/.cargo/bin"
 
 # 4. And an explicit request for the tests is not answered with a warning.
 gate_case "stop gate honours MPB_GATE_FULL when cargo is absent" block \
-  "cargo is not on PATH" "$d" PATH=/usr/bin:/bin HOME="$nohome" MPB_GATE_FULL=1
+  "cargo is not on PATH" "$d" PATH=/usr/bin:/bin HOME="$nohome" MPB_GATE_PATH_PREFIX="$nohome/.cargo/bin" MPB_GATE_FULL=1
 rm -rf "$d"
 rm -rf "$nohome"
 
@@ -291,6 +303,49 @@ out="$(printf '{}' | CLAUDE_PROJECT_DIR="$broken" MPB_SKIP_STOP_GATE=1 "$HERE/st
 rc=$?
 if [ "$rc" -eq 0 ]; then pass=$((pass + 1)); else failures+=("escape hatch disables the gate: rc=$rc"); fi
 rm -rf "$broken"
+
+# SE-116: GitHub Actions must see a non-zero exit when the gate blocks; Claude
+# Code must still see exit 0. Force the variable either way so the case does
+# not depend on whether this suite itself is running under Actions.
+d="$(scratch_repo)"; chmod -x "$d/scripts/validate.sh"
+out="$(printf '{}' | env GITHUB_ACTIONS=true CLAUDE_PROJECT_DIR="$d" "$HERE/stop-gate.sh" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -q '"decision": "block"' <<< "$out"; then
+  pass=$((pass + 1))
+else
+  failures+=("stop gate under GITHUB_ACTIONS exits 1 on block: rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-120)")
+fi
+# Empty GITHUB_ACTIONS (not unset via env -u: macOS env varies) so -n is false.
+out="$(printf '{}' | env GITHUB_ACTIONS= CLAUDE_PROJECT_DIR="$d" "$HERE/stop-gate.sh" 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && grep -q '"decision": "block"' <<< "$out"; then
+  pass=$((pass + 1))
+else
+  failures+=("stop gate without GITHUB_ACTIONS exits 0 on block: rc=$rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-120)")
+fi
+rm -rf "$d"
+
+# SE-116: failure pastes drop TAP-passing constructed cases (`  ok    …`).
+# Source lib.sh only inside the subshell — lib enables `set -euo pipefail`
+# and would kill the suite shell if sourced here.
+_tap_sample="$(printf '%s\n' \
+  '   Compiling macportsbrew v0.1.0' \
+  '  ok    a planted secret-scan case' \
+  '  ok    another planted case with detail' \
+  "error: could not compile \`macportsbrew-adapters\`" \
+  'validate: FAILED')"
+_tap_got="$(
+  # shellcheck source=lib.sh
+  . "$HERE/lib.sh"
+  mpb_validate_failure_tail "$_tap_sample" 20
+)"
+if grep -q 'could not compile' <<< "$_tap_got" \
+  && grep -q 'validate: FAILED' <<< "$_tap_got" \
+  && ! grep -qE '^  ok[[:space:]]{2}' <<< "$_tap_got" \
+  && ! grep -q 'Compiling' <<< "$_tap_got"; then
+  pass=$((pass + 1))
+else
+  failures+=("mpb_validate_failure_tail keeps the failure and drops TAP ok: $(printf '%s' "$_tap_got" | tr '\n' ';' | cut -c1-160)")
+fi
+unset _tap_sample _tap_got
 
 # The no-mutation boundary: a mutating literal in src/ blocks wherever it is,
 # including src/tests/ (Rust compiles any module in), embedded in a longer

@@ -49,7 +49,9 @@ fi
 if [ ! -x scripts/validate.sh ]; then
   mpb_deny "PreToolUse" "Commit refused: scripts/validate.sh is missing or not executable, so this commit cannot be validated. Restore it, or set MPB_SKIP_COMMIT_GATE=1 and disclose it in the pass report."
 fi
-PATH="$HOME/.cargo/bin:/usr/local/cargo/bin:$PATH"
+# Prefer ~/.cargo/bin; also admit rust-docker / Actions (SE-117). Tests that
+# hide the toolchain set MPB_GATE_PATH_PREFIX to only an empty HOME bin.
+PATH="${MPB_GATE_PATH_PREFIX:-$HOME/.cargo/bin:/usr/local/cargo/bin}:$PATH"
 
 mode=--quick
 if [ -n "$(git status --porcelain -- crates src tests fixtures locales data scripts .claude Cargo.lock Cargo.toml 2>/dev/null | head -1)" ]; then
@@ -82,7 +84,9 @@ if [ "$rc" -eq 124 ]; then
   mpb_deny "PreToolUse" "Commit refused: scripts/validate.sh $mode did not finish within ${DEADLINE}s, and a hook that runs out of time lets the commit through. Run it by hand to see why it is slow, then commit again."
 fi
 if [ "$rc" -ne 0 ]; then
-  tail_out="$(grep -vE '^\s*(Compiling|Checking|Finished|Running|Blocking)' <<< "$out" | tail -40 | sed "s#${HOME}#~#g")"
+  # Same filter as the Stop gate: hide cargo progress and TAP-passing
+  # constructed cases so the denial names the real failure.
+  tail_out="$(mpb_validate_failure_tail "$out" 40)"
   mpb_deny "PreToolUse" "Commit refused: scripts/validate.sh $mode fails, and every commit here must pass it. Fix the failure, then commit again.
 $tail_out"
 fi
