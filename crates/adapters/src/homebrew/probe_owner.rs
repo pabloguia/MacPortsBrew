@@ -67,7 +67,7 @@ impl ProbeOwner for HomebrewAdapter<'_> {
 /// A test's way to give this adapter its kegs, `(name, linked version)`, so the
 /// owner rule can be asked of a scratch tree without an inventory read. Its tests
 /// live in `process/probe/tests.rs`, beside the admission they serve.
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 impl HomebrewAdapter<'_> {
     pub(crate) fn with_linked_kegs_for_test(self, kegs: &[(&str, &str)]) -> Self {
         use super::{Analysis, KegFacts};

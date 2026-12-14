@@ -71,7 +71,7 @@ esac
 # SPDX header check, per ADR-0001. Applies to source and script files only.
 case "$FILE" in
   *.sh|*.rs|*.py|*.toml)
-    if [ "$(basename "$FILE")" != "Cargo.toml" ] && ! head -5 "$FILE" | grep -q 'SPDX-License-Identifier: Apache-2.0'; then
+    if [ "$(basename "$FILE")" != "Cargo.toml" ] && ! grep -q 'SPDX-License-Identifier: Apache-2.0' < <(head -5 "$FILE"); then
       notes+=("$FILE is missing its 'SPDX-License-Identifier: Apache-2.0' header (ADR-0001; CI fails on this).")
     fi
     ;;

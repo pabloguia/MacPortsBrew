@@ -103,8 +103,13 @@ fn no_committed_fixture_carries_a_home_path_a_user_name_or_a_reported_value() {
             violations.push(format!("{name}: home path {path}"));
         }
         if let Some(user) = &user {
+            // Prefer home-directory shapes: a bare `/{user}/` false-positives on
+            // hostnames like archive.ubuntu.com when USER=ubuntu (Linux CI VMs).
+            // `/Users/<name>` and `/home/<name>` for any account are already
+            // covered by `home_paths` above.
             for shape in [
-                format!("/{user}/"),
+                format!("/Users/{user}/"),
+                format!("/home/{user}/"),
                 format!("\"{user}\""),
                 format!("~{user}"),
             ] {

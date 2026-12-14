@@ -103,13 +103,13 @@ ignored=""
 # file it is; a name-rule hit (third argument) cannot be fixed by ignoring it.
 refuse() {
   local where="" p="${2%%:*}"
-  if printf '%s\n' "$untracked" | grep -qxF -- "$p"; then
+  if grep -qxF -- "$p" <<< "$untracked"; then
     if [ "${3:-}" = name ]; then
       where=" (untracked: move it out of the tree)"
     else
       where=" (untracked: move it out of the tree or ignore it)"
     fi
-  elif printf '%s\n' "$ignored" | grep -qxF -- "$p"; then
+  elif grep -qxF -- "$p" <<< "$ignored"; then
     where=" (ignored, but nothing stops git add -f: move it out of the tree)"
   fi
   echo "no-secrets: $1: $2$where" >&2
@@ -140,6 +140,9 @@ for dir in target dist .token-pilot; do
 done
 listing="$(printf '%s\n%s' "$tracked" "$untracked" | grep -v '^$' || true)"
 names="$(printf '%s\n%s\n%s' "$tracked" "$untracked" "$ignored" | grep -v '^$' || true)"
+# `printf '%s'` (no trailing newline): an empty listing must stay zero bytes.
+# A here-string always appends a newline, so `grep -c '' <<<""` would count 1.
+# SC2337 does not apply to `-c`; keep the pipe so an empty tree still refuses.
 files="$(printf '%s' "$listing" | grep -c '' || true)"
 if [ "$files" -eq 0 ]; then
   echo "no-secrets: git tracks no file here and sees none untracked; refusing to pass on a scan of nothing" >&2
@@ -154,7 +157,7 @@ done < <(printf '%s\n' "$names" \
            | grep -Ei '\.(p12|pfx|p8|cer|mobileprovision|provisionprofile|pem|key|ppk|jks|keystore)$|\.keychain' || true)
 while IFS= read -r path; do
   [ -n "$path" ] && refuse "App Store Connect key file name" "$path" name
-done < <(printf '%s\n' "$names" | grep -Ei 'AuthKey_[A-Z0-9]{10}\.p8' || true)
+done < <(grep -Ei 'AuthKey_[A-Z0-9]{10}\.p8' <<< "$names" || true)
 
 # `--eol` gives the index's (i/) and the working tree's (w/) view; `-text` is
 # git's own verdict that the content is binary.

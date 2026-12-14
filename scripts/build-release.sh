@@ -136,8 +136,7 @@ if [ "$release_input" = 1 ] && { [ "$sign" = 1 ] || [ -n "$from_binary" ]; }; th
 fi
 # --sign and --expect-unsigned-sha256 come together or not at all.
 if [ "$sign" = 1 ]; then
-  printf '%s' "$expect_unsigned" | grep -Eqx '[0-9a-f]{64}' \
-    || die "--sign needs --expect-unsigned-sha256 <64 lowercase hex>, the build job's unsigned_build_sha256"
+  grep -Eqx '[0-9a-f]{64}' <<< "$expect_unsigned" || die "--sign needs --expect-unsigned-sha256 <64 lowercase hex>, the build job's unsigned_build_sha256"
 elif [ -n "$expect_unsigned" ]; then
   usage
 fi
@@ -397,9 +396,9 @@ else
   [ "$short" = "macportsbrew $version" ] || die "-V printed '$short', expected 'macportsbrew $version'"
   long="$("$bin" --version)"
   if [ "$(printf '%s\n' "$long" | wc -l | tr -d ' ')" -gt 1 ]; then
-    printf '%s\n' "$long" | grep -qxF "policy $policy_version" || die "--version does not name policy $policy_version"
-    printf '%s\n' "$long" | grep -qxF "target $target"         || die "--version does not name target $target"
-    printf '%s\n' "$long" | grep -qxF "commit $commit"         || die "--version does not name commit $commit"
+    grep -qxF "policy $policy_version" <<< "$long" || die "--version does not name policy $policy_version"
+    grep -qxF "target $target" <<< "$long" || die "--version does not name target $target"
+    grep -qxF "commit $commit" <<< "$long" || die "--version does not name commit $commit"
     note "--version names version, policy, target and commit"
     version_check="full"
   elif [ "$release_input" = 1 ]; then
@@ -426,22 +425,22 @@ sig="$(codesign -dvvv "$bin" 2>&1)"
 # Logged on purpose: it discloses only what every published artifact carries
 # (ADR-0005).
 printf '%s\n' "$sig"
-printf '%s\n' "$sig" | grep -qxF "Identifier=$IDENTIFIER" || die "signature identifier is not $IDENTIFIER"
-printf '%s\n' "$sig" | grep -E '^CodeDirectory ' | grep -q 'runtime' || die "the hardened runtime flag is not set"
+grep -qxF "Identifier=$IDENTIFIER" <<< "$sig" || die "signature identifier is not $IDENTIFIER"
+grep -q 'runtime' < <(grep -E '^CodeDirectory ' <<< "$sig") || die "the hardened runtime flag is not set"
 cdhash="$(printf '%s\n' "$sig" | sed -n 's/^CDHash=//p' | head -1)"
 team="not signed"
 cert_sha="not signed"
 if [ "$sign" = 1 ]; then
-  printf '%s\n' "$sig" | grep -q '^Authority=Developer ID Application: ' || die "authority is not Developer ID Application"
-  printf '%s\n' "$sig" | grep -qxF "TeamIdentifier=$MPB_TEAM_ID" || die "team identifier is not the expected team"
-  printf '%s\n' "$sig" | grep -q '^Timestamp=' || die "no secure timestamp in the signature"
+  grep -q '^Authority=Developer ID Application: ' <<< "$sig" || die "authority is not Developer ID Application"
+  grep -qxF "TeamIdentifier=$MPB_TEAM_ID" <<< "$sig" || die "team identifier is not the expected team"
+  grep -q '^Timestamp=' <<< "$sig" || die "no secure timestamp in the signature"
   team="$MPB_TEAM_ID"
   mkdir "$work/certs"
   (cd "$work/certs" && codesign -d --extract-certificates "$bin" >/dev/null 2>&1)
   [ -f "$work/certs/codesign0" ] || die "could not extract the signing certificate"
   cert_sha="$(shasum -a 256 "$work/certs/codesign0" | awk '{print $1}')"
 else
-  printf '%s\n' "$sig" | grep -qx 'Signature=adhoc' || die "expected an ad-hoc signature in a dry run"
+  grep -qx 'Signature=adhoc' <<< "$sig" || die "expected an ad-hoc signature in a dry run"
 fi
 assert_binary "$bin" "signed executable"
 
@@ -452,9 +451,9 @@ assert_developer_id() { # <file> <label>
   local s
   s="$(codesign -dvvv "$1" 2>&1)"
   printf '%s\n' "$s"
-  printf '%s\n' "$s" | grep -q '^Authority=Developer ID Application: ' || die "$2: authority is not Developer ID Application"
-  printf '%s\n' "$s" | grep -qxF "TeamIdentifier=$MPB_TEAM_ID" || die "$2: team identifier is not the expected team"
-  printf '%s\n' "$s" | grep -q '^Timestamp=' || die "$2: no secure timestamp in the signature"
+  grep -q '^Authority=Developer ID Application: ' <<< "$s" || die "$2: authority is not Developer ID Application"
+  grep -qxF "TeamIdentifier=$MPB_TEAM_ID" <<< "$s" || die "$2: team identifier is not the expected team"
+  grep -q '^Timestamp=' <<< "$s" || die "$2: no secure timestamp in the signature"
 }
 signed_sha="$(shasum -a 256 "$bin" | awk '{print $1}')"
 
@@ -593,7 +592,7 @@ check_pkg_payload_list() { # <pass> <payload archive>
   actual="$(tar -tf "$payload" | sort)"
   tolerated=""
   while IFS= read -r entry; do
-    if printf '%s\n' "$expected" | grep -qxF -- "$entry"; then
+    if grep -qxF -- "$entry" <<< "$expected"; then
       kept="$kept$entry"$'\n'
       continue
     fi
@@ -646,7 +645,7 @@ assert_payloads() { # <pass label>
   mnt="$work/mnt-$pass"
   mkdir "$mnt"
   attach_out="$(hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mnt" "$out/$base.dmg")"
-  printf '%s\n' "$attach_out" | grep -q 'Apple_HFS' || die "dmg ($pass): not an HFS+ volume"
+  grep -q 'Apple_HFS' <<< "$attach_out" || die "dmg ($pass): not an HFS+ volume"
   list="$(cd "$mnt" && find . -mindepth 1 | sort)"
   expect_list "dmg ($pass) volume" "$(printf './%s\n' "${PAYLOAD[@]}")" "$list"
   # HFS+ keeps attributes natively, so the AppleDouble question becomes: which
@@ -713,24 +712,23 @@ if [ "$sign" = 1 ]; then
   done
   pkgsig="$(pkgutil --check-signature "$out/$base.pkg")"
   printf '%s\n' "$pkgsig"
-  printf '%s\n' "$pkgsig" | grep -qF "Developer ID Installer: " || die "pkg: not signed by a Developer ID Installer identity"
-  printf '%s\n' "$pkgsig" | grep -qF "($MPB_TEAM_ID)" || die "pkg: not signed by the expected team"
+  grep -qF "Developer ID Installer: " <<< "$pkgsig" || die "pkg: not signed by a Developer ID Installer identity"
+  grep -qF "($MPB_TEAM_ID)" <<< "$pkgsig" || die "pkg: not signed by the expected team"
   # pkgutil's notarisation line and spctl's source line are expected wording,
   # not yet observed on a Developer ID artifact here; the first tag run
   # confirms them, and a mismatch fails closed (plan, Could not verify).
-  printf '%s\n' "$pkgsig" | grep -qF "trusted by the Apple notary service" \
-    || die "pkg: pkgutil does not report the package as notarised"
+  grep -qF "trusted by the Apple notary service" <<< "$pkgsig" || die "pkg: pkgutil does not report the package as notarised"
   codesign --verify --strict --verbose=2 "$out/$base.dmg"
   # Developer ID authority, team and timestamp on the FINAL .dmg (08).
   assert_developer_id "$out/$base.dmg" "dmg (stapled)"
   # What Gatekeeper itself says about each container.
   gk="$(spctl -a -vv -t install "$out/$base.pkg" 2>&1)" || { printf '%s\n' "$gk" >&2; die "pkg: Gatekeeper rejects it"; }
   printf '%s\n' "$gk"
-  printf '%s\n' "$gk" | grep -qF "source=Notarized Developer ID" || die "pkg: Gatekeeper does not see a notarised Developer ID package"
+  grep -qF "source=Notarized Developer ID" <<< "$gk" || die "pkg: Gatekeeper does not see a notarised Developer ID package"
   gk="$(spctl -a -vv -t open --context context:primary-signature "$out/$base.dmg" 2>&1)" \
     || { printf '%s\n' "$gk" >&2; die "dmg: Gatekeeper rejects it"; }
   printf '%s\n' "$gk"
-  printf '%s\n' "$gk" | grep -qF "source=Notarized Developer ID" || die "dmg: Gatekeeper does not see a notarised Developer ID image"
+  grep -qF "source=Notarized Developer ID" <<< "$gk" || die "dmg: Gatekeeper does not see a notarised Developer ID image"
   # Stapling rewrote both containers; assert again on the final bytes.
   assert_payloads "stapled"
 else

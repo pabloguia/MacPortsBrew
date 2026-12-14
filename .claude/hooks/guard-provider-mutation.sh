@@ -51,23 +51,22 @@ SEP='(^|[;&|]|[[:space:]])'
 OPTS='(-[^[:space:]]+[[:space:]]+)*'
 
 # --- elevation ------------------------------------------------------------
-if printf '%s' "$NORM" | grep -Eq "${SEP}(sudo|doas|su)([[:space:]]|\$)" \
-  || printf '%s' "$NORM" | grep -Eqi 'with administrator privileges'; then
+if grep -Eq "${SEP}(sudo|doas|su)([[:space:]]|\$)" <<< "$NORM" || grep -Eqi 'with administrator privileges' <<< "$NORM"; then
   deny "Blocked by MacPortsBrew INV-06 (least privilege). No agent task in this repository requires elevation: discovery, inventory, mapping, analysis, planning and dry-run all work unprivileged, and the foundation pass ships no mutating code path at all. If you believe a task genuinely needs sudo, stop and record the question in docs/decisions-pending.md instead of running it."
 fi
 
 # --- Homebrew mutation ----------------------------------------------------
-if printf '%s' "$NORM" | grep -Eq "${SEP}brew[[:space:]]+${OPTS}(install|instal|reinstall|uninstall|uninstal|remove|rm|upgrade|up|update|update-reset|link|ln|unlink|pin|unpin|tap|tap-new|untap|services|cleanup|autoremove|bundle|postinstall|migrate|fetch|edit|sh|ruby|irb|test|vendor-install|developer|analytics)([[:space:]]|\$)"; then
+if grep -Eq "${SEP}brew[[:space:]]+${OPTS}(install|instal|reinstall|uninstall|uninstal|remove|rm|upgrade|up|update|update-reset|link|ln|unlink|pin|unpin|tap|tap-new|untap|services|cleanup|autoremove|bundle|postinstall|migrate|fetch|edit|sh|ruby|irb|test|vendor-install|developer|analytics)([[:space:]]|\$)" <<< "$NORM"; then
   deny "Blocked by MacPortsBrew INV-05 and by docs/spec/07-quality-and-testing.md. This command mutates the developer's real Homebrew installation. Read-only brew subcommands (list, leaves, deps, uses, info, config, outdated, --prefix) are allowed and are how provider behaviour is meant to be observed. To exercise a mutating path, capture a snapshot fixture instead - see docs/spec/07-quality-and-testing.md."
 fi
 
 # --- MacPorts mutation ----------------------------------------------------
-if printf '%s' "$NORM" | grep -Eq "${SEP}port[[:space:]]+${OPTS}(install|uninstall|upgrade|activate|deactivate|select|selfupdate|sync|clean|reclaim|load|unload|setrequested|unsetrequested|destroot|build|fetch|configure|extract|patch|checksum|test|archive|unarchive|rev-upgrade|dmg|pkg|mpkg|mirror|bump|migrate|edit)([[:space:]]|\$)"; then
+if grep -Eq "${SEP}port[[:space:]]+${OPTS}(install|uninstall|upgrade|activate|deactivate|select|selfupdate|sync|clean|reclaim|load|unload|setrequested|unsetrequested|destroot|build|fetch|configure|extract|patch|checksum|test|archive|unarchive|rev-upgrade|dmg|pkg|mpkg|mirror|bump|migrate|edit)([[:space:]]|\$)" <<< "$NORM"; then
   deny "Blocked by MacPortsBrew INV-05 and by docs/spec/07-quality-and-testing.md. This command mutates the developer's real MacPorts installation. Read-only port subcommands (installed, echo, deps, rdeps, dependents, info, variants, outdated, version) are allowed. Use captured snapshot fixtures for anything else."
 fi
 
 # --- system installers (INV-05 applies to the toolchain too) --------------
-if printf '%s' "$NORM" | grep -Eq "${SEP}(xcode-select[[:space:]]+--install|softwareupdate[[:space:]]+${OPTS}(-i|--install|-ia|-iR)|installer[[:space:]]+-)"; then
+if grep -Eq "${SEP}(xcode-select[[:space:]]+--install|softwareupdate[[:space:]]+${OPTS}(-i|--install|-ia|-iR)|installer[[:space:]]+-)" <<< "$NORM"; then
   deny "Blocked by MacPortsBrew INV-05. Installing a toolchain, a system update or a package implicitly is the human's action, taken outside a session. Record what is needed in .claude/README.md (Prerequisites) instead."
 fi
 
@@ -75,11 +74,11 @@ fi
 # The macOS floor is a product commitment, and the toolchain is what keeps it.
 # Rust has raised its own macOS floor before (see ADR-0002); an unpinned or
 # silently switched toolchain drops the target audience in a routine upgrade.
-if printf '%s' "$NORM" | grep -Eq "${SEP}rustup[[:space:]]+${OPTS}(default|override|toolchain|install|update|self)([[:space:]]|\$)"; then
+if grep -Eq "${SEP}rustup[[:space:]]+${OPTS}(default|override|toolchain|install|update|self)([[:space:]]|\$)" <<< "$NORM"; then
   deny "Blocked by ADR-0002. The toolchain is pinned in rust-toolchain.toml because the macOS 10.12 / 11.0 floor depends on it, and a floor increase is a breaking change that requires an ADR - not a routine upgrade. Change the pin in the file, with the ADR, rather than switching the active toolchain."
 fi
 
-if printf '%s' "$NORM" | grep -Eq "${SEP}cargo[[:space:]]+(\+[^[:space:]]+[[:space:]]+)?${OPTS}(install|publish|yank)([[:space:]]|\$)"; then
+if grep -Eq "${SEP}cargo[[:space:]]+(\+[^[:space:]]+[[:space:]]+)?${OPTS}(install|publish|yank)([[:space:]]|\$)" <<< "$NORM"; then
   deny "Blocked: this mutates the developer's environment or the crates.io registry rather than this repository. 'cargo install' writes binaries into ~/.cargo/bin, which is the same class of action as 'brew install' and is the human's to take. Development tooling belongs in documented prerequisites."
 fi
 
@@ -100,7 +99,7 @@ WRITER='(>|(^|[;&|]|[[:space:]])((tee|cp|mv|ln|install|ditto|rsync|truncate|dd|m
 # because CI has never run and validate.sh has no shellcheck stage (F-44).
 # shellcheck disable=SC2016  # $HOME / $ZDOTDIR are literals to match, not to expand
 DOTFILE='(~|\$HOME|\$ZDOTDIR|/Users/[^/ ]+|(^|[[:space:]]))/?\.(zshrc|zprofile|zshenv|zlogin|bashrc|bash_profile|bash_login|profile|config/fish/[^ ]*)([[:space:]]|$)'
-if printf '%s' "$NORM" | grep -Eq "$DOTFILE" && printf '%s' "$NORM" | grep -Eq "$WRITER"; then
+if grep -Eq "$DOTFILE" <<< "$NORM" && grep -Eq "$WRITER" <<< "$NORM"; then
   deny "Blocked by MacPortsBrew docs/spec/05-environment-and-primary-provider.md. Shell configuration is only ever written through the managed-block procedure (detect, locate, diff, preview, confirm, back up, write atomically, verify) and never by an agent writing to a dotfile. Reading one is fine; nothing in the foundation pass writes shell files at all."
 fi
 
@@ -116,8 +115,7 @@ fi
 # a fixture), so `cp /opt/homebrew/etc/foo ./fixtures/` must stay allowed.
 # shellcheck disable=SC2016  # $HOME is a literal to match, not to expand
 PREFIX='(/opt/homebrew|/opt/local|/usr/local|/etc/paths\.d|(~|\$HOME|/Users/[^/ ]+)/\.(home|linux)brew)'
-if printf '%s' "$NORM" | grep -Eq ">>?[[:space:]]*${PREFIX}" \
-  || printf '%s' "$NORM" | grep -Eq "${SEP}(tee|cp|mv|ln|install|ditto|rsync|mkdir|chmod|chown|touch)[[:space:]]([^;&|]*[[:space:]])?${PREFIX}[^[:space:];&|]*[[:space:]]*([;&|]|\$)"; then
+if grep -Eq ">>?[[:space:]]*${PREFIX}" <<< "$NORM" || grep -Eq "${SEP}(tee|cp|mv|ln|install|ditto|rsync|mkdir|chmod|chown|touch)[[:space:]]([^;&|]*[[:space:]])?${PREFIX}[^[:space:];&|]*[[:space:]]*([;&|]|\$)" <<< "$NORM"; then
   deny "Blocked: this writes into a package manager's prefix or into /etc/paths.d. MacPortsBrew never writes into a provider prefix - INV-07, INV-08, and the 'never rewrite, re-link or patch a binary' rule in docs/spec/04-migration-and-safety.md. Build artifacts stay in target/; to exercise the binary, run it from there. Reading out of a prefix is allowed and is how fixtures are captured."
 fi
 
@@ -127,7 +125,7 @@ fi
 # file the unguarded path to the same outcome: editing `channel` makes the next
 # cargo invocation download and use a different compiler, and the macOS floor
 # moves with no denied command anywhere.
-if printf '%s' "$NORM" | grep -Eq 'rust-toolchain\.toml' && printf '%s' "$NORM" | grep -Eq "$WRITER"; then
+if grep -Eq 'rust-toolchain\.toml' <<< "$NORM" && grep -Eq "$WRITER" <<< "$NORM"; then
   deny "Blocked by ADR-0002. rust-toolchain.toml holds the pin that keeps the macOS 10.12 / 11.0 deployment floor, which is a product commitment, not a build detail. Raising it is a breaking change that needs an ADR and an owner decision - so the change goes through docs/adr/ and a human, not through this command. Reading the file is fine."
 fi
 
@@ -139,19 +137,20 @@ fi
 # names a destination other than the `origin` remote of this project's own
 # repository. The settings.json deny rules for pushing were removed with this
 # change; this hook is now the only layer, so it fails closed.
-if printf '%s' "$NORM" | grep -Eq "${SEP}git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|\$)"; then
-  if printf '%s' "$NORM" | grep -Eq '[[:space:]](-f|--force[a-z-]*|--delete|-d|--mirror|--all|--tags|--follow-tags|--prune|--no-verify|--receive-pack[a-z-]*|--exec)([[:space:]]|$)' \
-    || printf '%s' "$NORM" | grep -Eq 'push([[:space:]]+[^[:space:]]+)*[[:space:]]+(\+|:)[^[:space:]]'; then
+if grep -Eq "${SEP}git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|\$)" <<< "$NORM"; then
+  if grep -Eq '[[:space:]](-f|--force[a-z-]*|--delete|-d|--mirror|--all|--tags|--follow-tags|--prune|--no-verify|--receive-pack[a-z-]*|--exec)([[:space:]]|$)' <<< "$NORM" || grep -Eq 'push([[:space:]]+[^[:space:]]+)*[[:space:]]+(\+|:)[^[:space:]]' <<< "$NORM"; then
     deny "Blocked: a force, a delete, a mirror or all-branches push, or a refspec starting with + or :, rewrites or removes what is already published. That stays the owner's act. An ordinary push of a topic branch to origin is allowed."
   fi
-  if printf '%s' "$NORM" | grep -Eq '(^|[[:space:]:/])(main|master)([[:space:]]|$)|HEAD:|refs/heads/(main|master)'; then
+  if grep -Eq '(^|[[:space:]:/])(main|master)([[:space:]]|$)|HEAD:|refs/heads/(main|master)' <<< "$NORM"; then
     deny "Blocked: a push aimed at main or master. The default branch changes through a pull request, not a push from this session."
   fi
-  if printf '%s' "$NORM" | grep -Eqi 'github\.com|git@|https?://|ssh://|file://|[[:space:]]/[^[:space:]]'; then
+  if grep -Eqi 'github\.com|git@|https?://|ssh://|file://|[[:space:]]/[^[:space:]]' <<< "$NORM"; then
     deny "Blocked: a push that names a URL or a path. Only the origin remote is allowed, and only when it is this project's repository."
   fi
   PUSH_URL="$(git -C "${CLAUDE_PROJECT_DIR:-.}" remote get-url origin 2>/dev/null || true)"
-  if ! printf '%s' "$PUSH_URL" | grep -Eq '^(git@github\.com:|https://github\.com/)pabloguia/MacPortsBrew(\.git)?$'; then
+  # Cloud agents rewrite origin through url.*.insteadOf to an
+  # x-access-token HTTPS URL; accept that form for this repository only.
+  if ! grep -Eq '^(git@github\.com:|https://(x-access-token:[^@]+@)?github\.com/)pabloguia/MacPortsBrew(\.git)?$' <<< "$PUSH_URL"; then
     deny "Blocked: the origin remote is not pabloguia/MacPortsBrew on GitHub (it is '${PUSH_URL:-unset}'), so this session does not push. Fix the remote, or push by hand."
   fi
   PUSH_BRANCH="$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
@@ -167,26 +166,21 @@ fi
 # off on `main` and the session holds the owner's credential, so branch
 # protection does not bind it: these refusals are what keep a merge behind the
 # required checks and every GitHub setting with the owner.
-if printf '%s' "$NORM" | grep -Eq "${SEP}gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|\$)" \
-  && printf '%s' "$NORM" | grep -Eq '[[:space:]]--admin([[:space:]]|$)'; then
+if grep -Eq "${SEP}gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|\$)" <<< "$NORM" && grep -Eq '[[:space:]]--admin([[:space:]]|$)' <<< "$NORM"; then
   deny "Blocked: gh pr merge --admin merges past the required checks on main. A session merges only once every required check is green (SE-108); bypassing them stays the owner's act."
 fi
-if printf '%s' "$NORM" | grep -Eq "${SEP}gh[[:space:]]+api([[:space:]]|\$)" \
-  && { printf '%s' "$NORM" | grep -Eqi '[[:space:]](-X|--method)[[:space:]]*(POST|PUT|PATCH|DELETE)([[:space:]]|$)|[[:space:]]-X(POST|PUT|PATCH|DELETE)([[:space:]]|$)' \
-    || printf '%s' "$NORM" | grep -Eq '[[:space:]](-f|-F|--field|--raw-field|--input)([[:space:]]|$)'; }; then
+if grep -Eq "${SEP}gh[[:space:]]+api([[:space:]]|\$)" <<< "$NORM" && { grep -Eqi '[[:space:]](-X|--method)[[:space:]]*(POST|PUT|PATCH|DELETE)([[:space:]]|$)|[[:space:]]-X(POST|PUT|PATCH|DELETE)([[:space:]]|$)' <<< "$NORM" || grep -Eq '[[:space:]](-f|-F|--field|--raw-field|--input)([[:space:]]|$)' <<< "$NORM"; }; then
   deny "Blocked: a gh api call that writes. Repository settings, protection, rulesets, environments and merges through the API stay the owner's (SE-108); reading with gh api is allowed."
 fi
 # An unattended run does none of this (11-agentic-sdlc.md, MUST NOT); the CI
 # tool allowlist is one layer, this is the second.
 if [ "${MPB_UNATTENDED:-}" = "1" ]; then
-  if printf '%s' "$NORM" | grep -Eq "${SEP}gh[[:space:]]+(pr[[:space:]]+merge|release)([[:space:]]|\$)" \
-    || { printf '%s' "$NORM" | grep -Eq "${SEP}git([[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|\$)" \
-      && printf '%s' "$NORM" | grep -Eq '[[:space:]](refs/tags/|v[0-9])'; }; then
+  if grep -Eq "${SEP}gh[[:space:]]+(pr[[:space:]]+merge|release)([[:space:]]|\$)" <<< "$NORM" || { grep -Eq "${SEP}git([[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|\$)" <<< "$NORM" && grep -Eq '[[:space:]](refs/tags/|v[0-9])' <<< "$NORM"; }; then
     deny "Blocked: an unattended run does not merge, release or push a tag (docs/spec/11-agentic-sdlc.md). Those are an interactive session's or the owner's."
   fi
 fi
 
-if printf '%s' "$NORM" | grep -Eq "${SEP}(launchctl|chsh|systemsetup|csrutil|spctl)([[:space:]]|\$)"; then
+if grep -Eq "${SEP}(launchctl|chsh|systemsetup|csrutil|spctl)([[:space:]]|\$)" <<< "$NORM"; then
   deny "Blocked by MacPortsBrew INV-19 and the threat model in docs/spec/04-migration-and-safety.md. Background services, the login shell and system security settings are never touched as a side effect of any operation, and never by an agent working on this repository."
 fi
 

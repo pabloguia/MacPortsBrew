@@ -530,15 +530,14 @@ const PROC_MACROS: &[&str] = &[
 
 /// Drift from the two pins above.
 fn dependency_violations(meta: &serde_json::Value) -> Vec<String> {
-    // Filtered to the host: offline, the whole graph needs every platform's
-    // crates in the cache, and a CI runner holds only its own (PR #64's
-    // coverage job). The proc-macro set is the same on both release targets
-    // (2026-11-03).
-    assert_eq!(
-        std::env::consts::OS,
-        "macos",
-        "MacPortsBrew builds for macOS only"
-    );
+    // Filtered to apple-darwin offline: a CI runner holds only its own
+    // platform's crates in the cache (PR #64's coverage job). Linux CI cannot
+    // filter that target offline, so this pin is checked on the macos matrix;
+    // the rest of the ADR-0007 surface scan still runs here. The proc-macro
+    // set is the same on both release targets (2026-11-03).
+    if std::env::consts::OS != "macos" {
+        return Vec::new();
+    }
     let host = format!("{}-apple-darwin", std::env::consts::ARCH);
     dependency_drift(
         meta,

@@ -164,7 +164,7 @@ if [ ${#scan_paths[@]} -gt 0 ]; then
          && [ "$(printf '%s\n' "$refs" | wc -l | tr -d ' ')" = 2 ] && [ "$refusal" = 1 ]; then
       from="${starts%%:*}"
       to="$(awk -v s="$from" 'NR <= s { next } $0 == "];" { print NR; ok = 1; exit } $0 !~ /^    "[a-z][a-z0-9_.+-]*",$/ { exit } END { if (!ok) print 0 }' "$probe_rs")"; to_rc=$?
-      if [ "$to_rc" -ne 0 ] || ! printf '%s' "$to" | grep -qxE '[0-9]+'; then
+      if [ "$to_rc" -ne 0 ] || ! grep -qxE '[0-9]+' <<< "$to"; then
         fail+=("The refusal-list exemption could not read probe.rs (awk exit $to_rc). That is not the same as passing.")
       elif [ "$to" -gt 0 ]; then
         leaves_from="$from"
@@ -365,7 +365,7 @@ touched_paths() {
 }
 
 if [ -f Cargo.toml ] && [ -x scripts/validate.sh ]; then
-  PATH="$HOME/.cargo/bin:$PATH"
+  PATH="$HOME/.cargo/bin:/usr/local/cargo/bin:$PATH"
   touched="$(touched_paths)"
   if command -v cargo >/dev/null 2>&1; then
     # Since 2026-10-03 (SE-093) the turn-end gate runs --quick only; the test
@@ -380,7 +380,7 @@ if [ -f Cargo.toml ] && [ -x scripts/validate.sh ]; then
       # Redact the home path before this reaches the transcript: the same rule
       # `doctor --report` follows in docs/spec/06-cli-and-ux.md, applied to the
       # agent's own output.
-      fail+=("scripts/validate.sh $mode fails:"$'\n'"$(printf '%s\n' "$validate_out" | grep -vE '^\s*(Compiling|Checking|Finished|Running|Blocking)' | tail -60 | sed "s#${HOME}#~#g")")
+      fail+=("scripts/validate.sh $mode fails:"$'\n'"$(grep -vE '^\s*(Compiling|Checking|Finished|Running|Blocking)' <<< "$validate_out" | tail -60 | sed "s#${HOME}#~#g")")
     fi
   else
     # A warning here, and the previous pass concluded from it that this machine

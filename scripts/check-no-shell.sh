@@ -33,7 +33,7 @@ status=0
 allowlist="$(sed -n '/^pub(crate) const PERMITTED_PROGRAMS/,/^];/p' \
   crates/adapters/src/process/mod.rs \
   | grep -oE '^    "[a-z0-9_-]+"' | tr -d ' "' | sort)"
-if [ "$(printf '%s\n' "$allowlist" | grep -c .)" -lt 4 ]; then
+if [ "$(grep -c . <<< "$allowlist")" -lt 4 ]; then
   echo "no-shell: could not read PERMITTED_PROGRAMS from process/mod.rs;" >&2
   echo "  the constant moved and this script is now checking nothing." >&2
   exit 1
@@ -72,7 +72,7 @@ test_boundary() {
   before="$(grep -n -B1 '^mod tests {' "$file")" || rc=$?
   [ "$rc" -gt 1 ] && { echo error; return; }
   # Reading a variable, so grep's only non-zero answer here is "none" (1).
-  opens="$(printf '%s\n' "$before" | grep -c '#\[cfg(test)\]' || true)"
+  opens="$(grep -c '#\[cfg(test)\]' <<< "$before" || true)"
   [ "$opens" = "1" ] || { echo 0; return; }
   grep -n '^mod tests {' "$file" | head -1 | cut -d: -f1
 }
@@ -103,7 +103,7 @@ while IFS= read -r file; do
   while IFS= read -r hit; do
     [ -z "$hit" ] && continue
     leaf="${hit##*/}"
-    printf '%s\n' "$allowlist" | grep -qxF "$leaf" && continue
+    grep -qxF "$leaf" <<< "$allowlist" && continue
     echo "no-shell: ${file} names the program \"${hit}\" in production source," >&2
     echo "  which is not one of: $(printf '%s ' "$allowlist" | tr '\n' ' ')" >&2
     status=1
@@ -148,8 +148,7 @@ fi
 # stayed green.
 # Scoped to CommandSpec: `Invocation`'s fields are a *record* of what ran and
 # are read outside this crate, so they are public and should stay so.
-if sed -n '/^pub struct CommandSpec {/,/^}/p' crates/adapters/src/process/mod.rs \
-    | grep -qE '^[[:space:]]*pub [a-z_]+:'; then
+if grep -qE '^[[:space:]]*pub [a-z_]+:' < <(sed -n '/^pub struct CommandSpec {/,/^}/p' crates/adapters/src/process/mod.rs); then
   echo "no-shell: a CommandSpec field is public again; a spec can then be" >&2
   echo "  rewritten after construction, program and environment included." >&2
   status=1

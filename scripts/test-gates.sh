@@ -465,15 +465,15 @@ STUB
             refused-env)    pat='is set; a release is compiled' ;;
             refused-config) pat='names a compiler' ;;
           esac
-          printf '%s' "$out" | grep -q "$pat" && verdict=0
+          grep -q "$pat" <<< "$out" && verdict=0
         fi ;;
       refused)             [ "$rc" -ne 0 ] && [ "$first" = "$TREE_CALL" ] && [ -z "$second" ] \
-                             && printf '%s' "$out" | grep -q 'test-support feature resolves' && verdict=0 ;;
+                             && grep -q 'test-support feature resolves' <<< "$out" && verdict=0 ;;
       refused-tree-failed) [ "$rc" -ne 0 ] && [ "$first" = "$TREE_CALL" ] && [ -z "$second" ] \
-                             && printf '%s' "$out" | grep -q 'cargo tree failed' && verdict=0 ;;
+                             && grep -q 'cargo tree failed' <<< "$out" && verdict=0 ;;
       reached-build)       [ "$rc" -ne 0 ] && [ "$first" = "$TREE_CALL" ] \
                              && case "$second" in "build "*) true ;; *) false ;; esac \
-                             && printf '%s' "$out" | grep -q 'cargo build failed' && verdict=0 ;;
+                             && grep -q 'cargo build failed' <<< "$out" && verdict=0 ;;
     esac
     if [ "$verdict" -eq 0 ]; then pass; note ok "$label"; else
       note FAIL "$label" "rc=$rc first='$first' second='$second'"; miss
@@ -978,7 +978,7 @@ echo "== build-release.sh: the .pkg and .dmg carry mpb beside macportsbrew (DP-0
 # the shape pkgbuild writes; the end-to-end proof is an unsigned dry run of the
 # whole script, recorded in the pass report, which a gate cannot afford.
 BR="${MPB_GATES_BUILD_RELEASE:-scripts/build-release.sh}"
-if ! tar --version 2>/dev/null | grep -q bsdtar; then
+if ! grep -q bsdtar < <(tar --version 2>/dev/null); then
   note SKIP "build-release.sh mpb payload cases" "needs bsdtar's cpio format"
 elif [ ! -f "$BR" ]; then
   note FAIL "build-release.sh is missing" "$BR"; miss
@@ -991,8 +991,8 @@ else
   done
   consts="$(grep -E '^(readonly ZERO32=|PROVENANCE_HEX=|PAYLOAD=)' "$BR")"
   # The payload list is the one line every list and hash derives from: pin it.
-  if printf '%s\n' "$consts" | grep -qxF 'PAYLOAD=(macportsbrew mpb)'; then pass; note ok "PAYLOAD is exactly macportsbrew and mpb"
-  else note FAIL "PAYLOAD is exactly macportsbrew and mpb" "$(printf '%s' "$consts" | grep PAYLOAD)"; miss; fi
+  if grep -qxF 'PAYLOAD=(macportsbrew mpb)' <<< "$consts"; then pass; note ok "PAYLOAD is exactly macportsbrew and mpb"
+  else note FAIL "PAYLOAD is exactly macportsbrew and mpb" "$(grep PAYLOAD <<< "$consts")"; miss; fi
   mp="$(mktemp -d "${TMPDIR:-/tmp}/mpb-gates.XXXXXX")"
   # <want: accept|refuse> <label> <shell run with the lifted functions>
   mpb_case() {
@@ -1130,15 +1130,15 @@ else
     case "$want" in
       ran-to-codesign) [ "$rc" -ne 0 ] && grep -q '^codesign ' "$sp/calls" 2>/dev/null && verdict=0 ;;
       bound-mismatch)  [ "$rc" -eq 1 ] && ! grep -q '^security ' "$sp/calls" 2>/dev/null \
-                         && printf '%s' "$out" | grep -q 'not the expected unsigned build' && verdict=0 ;;
+                         && grep -q 'not the expected unsigned build' <<< "$out" && verdict=0 ;;
       refused-hash)    [ "$rc" -eq 1 ] && [ ! -e "$sp/calls" ] \
-                         && printf '%s' "$out" | grep -q 'needs --expect-unsigned-sha256' && verdict=0 ;;
-      usage)           [ "$rc" -eq 2 ] && [ ! -e "$sp/calls" ] && printf '%s' "$out" | grep -q '^usage:' && verdict=0 ;;
+                         && grep -q 'needs --expect-unsigned-sha256' <<< "$out" && verdict=0 ;;
+      usage)           [ "$rc" -eq 2 ] && [ ! -e "$sp/calls" ] && grep -q '^usage:' <<< "$out" && verdict=0 ;;
       no-identities)   [ "$rc" -eq 1 ] && grep -q '^security ' "$sp/calls" 2>/dev/null \
                          && ! grep -q '^codesign ' "$sp/calls" \
-                         && printf '%s' "$out" | grep -q 'security could not list' && verdict=0 ;;
+                         && grep -q 'security could not list' <<< "$out" && verdict=0 ;;
       multiline-id)    [ "$rc" -eq 1 ] && [ ! -e "$sp/calls" ] \
-                         && printf '%s' "$out" | grep -q 'MPB_APP_IDENTITY must be a single line' && verdict=0 ;;
+                         && grep -q 'MPB_APP_IDENTITY must be a single line' <<< "$out" && verdict=0 ;;
     esac
     if [ "$verdict" -eq 0 ]; then pass; note ok "$label"; else
       note FAIL "$label" "rc=$rc calls=$(tr '\n' ';' <"$sp/calls" 2>/dev/null | cut -c1-80)"; miss
@@ -1358,14 +1358,13 @@ STUB
       note FAIL "$label" "a stub was called in a form it does not know: $(head -1 "$sp/UNEXPECTED")"; miss; return
     fi
     case "$want" in
-      signed) [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'signed, notarised and stapled' \
-                && grep -q '^spctl ' "$sp/calls" && ok=0 ;;
-      dry)    [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'DRY RUN: ad-hoc signed' && ok=0 ;;
+      signed) [ "$rc" -eq 0 ] && grep -q 'signed, notarised and stapled' <<< "$out" && grep -q '^spctl ' "$sp/calls" && ok=0 ;;
+      dry)    [ "$rc" -eq 0 ] && grep -q 'DRY RUN: ad-hoc signed' <<< "$out" && ok=0 ;;
       refused-notary) [ "$rc" -eq 1 ] && grep -q '^xcrun notarytool log ' "$sp/calls" \
-                && printf '%s' "$out" | grep -q 'notarisation of bare: Invalid' && ok=0 ;;
+                && grep -q 'notarisation of bare: Invalid' <<< "$out" && ok=0 ;;
     esac
     if [ "$ok" -eq 0 ]; then pass; note ok "$label"; else
-      note FAIL "$label" "rc=$rc: $(printf '%s' "$out" | grep -m1 'FAIL' | cut -c1-120)"; miss
+      note FAIL "$label" "rc=$rc: $(grep -m1 'FAIL' <<< "$out" | cut -c1-120)"; miss
     fi
   }
   if [ "$inputs_ok" != 1 ]; then
@@ -1430,11 +1429,7 @@ STUB
     # failure is captured, not counted; the counter it moved is moved here too.
     diag="$(full_case ran "probe" "$sp/repo" "$host_arch" --from-binary "$hin" 2>&1)"
     sp_n=$((sp_n + 1))
-    if printf '%s\n' "$diag" | grep -q 'the harness cannot see a run (rc=0)' \
-       && printf '%s\n' "$diag" | grep -q 'build-release.sh output, last lines:' \
-       && printf '%s\n' "$diag" | grep -q 'stub calls, last lines:' \
-       && printf '%s\n' "$diag" | grep -q 'DRY RUN' \
-       && printf '%s\n' "$diag" | grep -q 'run directly now (the original input, not the copy the script ran): it runs (rc=0), so the script stopped before it'; then
+    if grep -q 'the harness cannot see a run (rc=0)' <<< "$diag" && grep -q 'build-release.sh output, last lines:' <<< "$diag" && grep -q 'stub calls, last lines:' <<< "$diag" && grep -q 'DRY RUN' <<< "$diag" && grep -q 'run directly now (the original input, not the copy the script ran): it runs (rc=0), so the script stopped before it' <<< "$diag"; then
       pass; note ok "a canary that sees no run prints the script's output and runs the input directly"
     else
       note FAIL "a canary that sees no run prints the script's output and runs the input directly" \
@@ -1453,8 +1448,7 @@ STUB
              MPB_TEAM_ID="$(printf 'GATES%s' TEAM1)" MPB_NOTARY_KEY_ID=k \
              "$sp/flip/scripts/build-release.sh" "$host_target" "$sp/outflip" \
              --sign --expect-unsigned-sha256 "$hsha" --from-binary "$hin" 2>&1)"; rc=$?
-    if [ "$rc" -eq 1 ] && [ ! -e "$sp/EXECUTED" ] && printf '%s' "$out" | tail -1 | grep -q 'sign: readonly variable' \
-       && ! printf '%s' "$out" | grep -q 'input bound to the expected'; then
+    if [ "$rc" -eq 1 ] && [ ! -e "$sp/EXECUTED" ] && grep -q 'sign: readonly variable' < <(tail -1 <<< "$out") && ! grep -q 'input bound to the expected' <<< "$out"; then
       pass; note ok "sign and from_binary are readonly once the options are parsed"
     else
       note FAIL "sign and from_binary are readonly once the options are parsed" \
@@ -1782,7 +1776,7 @@ ALLOW
     rm -f "$bad"
     if [ "$rc" -ne 0 ]; then echo check-failed
     elif [ -z "$out" ]; then echo accepted
-    elif printf '%s\n' "$out" | grep -qxF -- "$want"; then echo ok
+    elif grep -qxF -- "$want" <<< "$out"; then echo ok
     else echo wrong-refusal; fi
   }
   EXTRA_RUN='"$bin" -V'; EXTRA_WANT='the input is run 3 times, not 2'; EXTRA_AT='^# --- 8\. Checksums'
@@ -1839,11 +1833,11 @@ else
   ns_verdict() { # <want: accept|<rule text>> <label> <rc> <output>
     local want="$1" label="$2" rc="$3" out="$4"
     if [ "$want" = accept ]; then
-      [ "$rc" -eq 0 ] || { note FAIL "$label" "refused: $(printf '%s' "$out" | grep -m1 'no-secrets:')"; miss; return; }
-    elif [ "$rc" -ne 1 ] || ! printf '%s' "$out" | grep -qF "no-secrets: $want"; then
-      note FAIL "$label" "wanted '$want' and exit 1, got exit $rc: $(printf '%s' "$out" | grep -m1 'no-secrets:')"; miss; return
+      [ "$rc" -eq 0 ] || { note FAIL "$label" "refused: $(grep -m1 'no-secrets:' <<< "$out")"; miss; return; }
+    elif [ "$rc" -ne 1 ] || ! grep -qF "no-secrets: $want" <<< "$out"; then
+      note FAIL "$label" "wanted '$want' and exit 1, got exit $rc: $(grep -m1 'no-secrets:' <<< "$out")"; miss; return
     fi
-    if printf '%s' "$out" | grep -qF -e "$TEAMV" -e "${DASH5}BEGIN" -e "$B64"; then
+    if grep -qF -e "$TEAMV" -e "${DASH5}BEGIN" -e "$B64" <<< "$out"; then
       note FAIL "$label" "the output repeats the matched text"; miss; return
     fi
     pass; note ok "$label"
@@ -1947,7 +1941,7 @@ else
     esac
   done
   out="$(MPB_SECRETS_ROOT="$ns" "$NS" --no-such-flag 2>&1)"; rc=$?
-  if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q '^usage:'; then pass; note ok "an unknown argument is a usage error"
+  if [ "$rc" -eq 2 ] && grep -q '^usage:' <<< "$out"; then pass; note ok "an unknown argument is a usage error"
   else note FAIL "an unknown argument is a usage error" "rc=$rc"; miss; fi
   ns_case "$D" "an unarmoured P-256 PKCS#8 body"             k.txt    "$(printf 'MIGTAgEAMBMG%syqGSM49AgEG' B)\n"
   ns_case "$D" "a SEC1 EC private key body"                  k2.txt   "$(printf 'MHcCAQE%s' E)$(printf 'A%.0s' $(seq 1 44))\n"
