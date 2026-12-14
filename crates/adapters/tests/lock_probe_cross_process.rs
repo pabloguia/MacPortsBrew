@@ -58,7 +58,7 @@ fn the_holder_refuses_anything_but_its_own_scratch_file() {
 #[cfg(target_os = "macos")]
 mod flock_seen_across_processes {
     use super::getlk::{self, LockState};
-    use super::{is_scratch_lock, scratch, SCRATCH_PREFIX};
+    use super::{is_scratch_lock, scratch};
     use std::fs::File;
     use std::io::{BufRead, BufReader, Read};
     use std::os::fd::AsFd;
@@ -67,7 +67,8 @@ mod flock_seen_across_processes {
 
     const PATH_VARIABLE: &str = "MPB_TEST_LOCK_HOLDER_PATH";
     const MODE_VARIABLE: &str = "MPB_TEST_LOCK_HOLDER_MODE";
-    const HOLDER: &str = "the_holder_process";
+    /// Exact filter for the ignored holder test below (`--exact`).
+    const HOLDER: &str = "flock_seen_across_processes::the_holder_process";
     const READY: &str = "HOLDER-READY";
 
     /// Not a test of its own, so a normal run never enters it. In the child it
@@ -98,12 +99,7 @@ mod flock_seen_across_processes {
 
     fn spawn_holder(lock: &Path, mode: &str) -> Holder {
         let mut child = Command::new(std::env::current_exe().expect("this test binary"))
-            .args([
-                "--exact",
-                "flock_seen_across_processes::the_holder_process",
-                "--ignored",
-                "--nocapture",
-            ])
+            .args(["--exact", HOLDER, "--ignored", "--nocapture"])
             .env(PATH_VARIABLE, lock)
             .env(MODE_VARIABLE, mode)
             .stdin(Stdio::piped())
@@ -157,8 +153,4 @@ mod flock_seen_across_processes {
         // The case `F_RDLCK` in the template would miss (R-17 observation C).
         assert_seen_then_released("shared");
     }
-
-    // silence unused SCRATCH_PREFIX import in this module on some rustc paths
-    #[allow(dead_code)]
-    const _SCRATCH: &str = SCRATCH_PREFIX;
 }
