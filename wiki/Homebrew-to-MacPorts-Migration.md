@@ -90,7 +90,7 @@ that no equivalent exists — searching the other provider's full catalogue is p
 for a later release.
 
 Add `--json` for the machine-readable form — see
-[`../docs/schemas/plan.v2.md`](../docs/schemas/plan.v2.md).
+[`../docs/schemas/plan.v3.md`](../docs/schemas/plan.v3.md).
 
 ## What a full migration plan will contain
 
@@ -115,14 +115,16 @@ this order, and the order is enforced rather than conventional:
    what dyld loads.
 4. **Set primary** — decide which copy actually runs. See
    [Primary Provider](Primary-Provider.md).
-5. **Verify resolution** — confirm it does.
-6. **Remove source** — *only with `--remove-source`*, and only reachable after
+5. **Write the shim and the PATH block** — only when a consented layer-4 shim
+   is planned. This build plans none.
+6. **Verify resolution** — confirm it does.
+7. **Remove source** — *only with `--remove-source`*, and only reachable after
    step 3 passed. Without the flag the plan has no removal, removal check or
    cleanup review: both copies stay installed, and a line after the steps says how
    to ask for the removal (a plan that stops for a human decision does not offer it).
-7. **Verify removal.**
-8. **Cleanup review** — what was left behind, for you to decide about.
-9. **Record history** — designed; 0.1.0 keeps no history.
+8. **Verify removal.**
+9. **Cleanup review** — what was left behind, for you to decide about.
+10. **Record history** — designed; 0.1.0 keeps no history.
 
 **Nothing is removed from Homebrew until the MacPorts package is installed and
 verified** (a test enforces that ordering), and because of that ordering a

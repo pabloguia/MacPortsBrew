@@ -30,6 +30,7 @@ describes the ones a user sees. (DP-045, ruled
 
 ### Changed after the release candidate
 
+- **A plan can describe a layer-4 write** (work order 16 part I-2, SE-115). `plan --json`, `migrate --json` and `restore --json` move to schema version 3. A write is a plan step with its reverse, never a command, and `TOOL` is gone from the command target. This build still plans no shim and still runs nothing.
 - **Removal stays opt-in by construction** (work order 16 part K-8, SE-114). A check on every test run now holds that a `plan` or `migrate` plan keeps the source unless `--remove-source` is given and that a removal command is handed over only with the witness minted for it. Nothing a person sees changes, and this build still dispatches nothing.
 - **A plan that would build from source says what that costs** (work order 16 part K-7, SE-109, SE-114). When the destination has no ready-built package for this machine, the plan names why and that the build needs the Command Line Tools or Xcode, which it cannot check against this macOS or for an accepted licence; when it cannot tell, it says so rather than promising a build. Neither stops the plan. `doctor`'s developer-tools finding now says a developer directory is selected (which may be Xcode) rather than that the Command Line Tools are installed, and an `xcode-select` that timed out or was killed is reported as not known rather than missing.
 - **A removal is handed over only with a witness for that very command** (work order 16 part K-6, SE-114). Before each `REMOVE_SOURCE` command the destination is read again and must still certify, and the source provider's installed packages are read again: if anything now depends on the package being removed, or the read fails, the removal is not run and the run ends partly done with the source kept (`DEPENDENTS_APPEARED`, `DEPENDENTS_UNREADABLE`). Only then are the run lock, the source's configuration and the providers' own locks checked, and the command goes out with a witness that every one of those checks held for it; a removal without one is refused (`REMOVAL_NOT_CLEARED`). The three reasons are additive values of `migrate.v2`'s `PRECONDITION_FAILED`. Nothing runs yet: the gate still refuses every plan.
@@ -207,7 +208,7 @@ describes the ones a user sees. (DP-045, ruled
   it cannot say. Nothing is executed: `restore --run <id>` without `--plan`
   puts a recorded run's plan to the execution gate, which refuses it (exit 4)
   (with no record of that run it answers `RUN_NOT_FOUND`, exit 8, first), and
-  `restore --snapshot` is not built (exit 1). `--json`: `restore.v2`.
+  `restore --snapshot` is not built (exit 1). `--json`: `restore.v3`.
 - `macportsbrew history` and `history show <id>`: the runs this MacPortsBrew has
   made, newest first, and one run's steps, snapshot and whether it can be put
   back (restorability is derived when read, never stored). Read-only, creates
@@ -309,7 +310,7 @@ found, which does not mean no equivalent exists. Searching the other provider's
 full catalogue is planned for a later release.
 
 **Machines:** macOS 10.12 or later on Intel and 11.0 or later on Apple
-Silicon. macOS 15 and 26 are covered by the CI configuration; 10.12–14 are
+Silicon. macOS 15 and 26 are covered by the CI configuration; 10.12–10.15 are
 best-effort — built for and checked to declare that minimum, not exercised.
 See [`docs/support-matrix.md`](docs/support-matrix.md).
 

@@ -436,6 +436,7 @@ fn the_bracketing_steps_are_not_performed_and_verify_resolution_cannot_pass() {
             commands: Vec::new(),
             verification: Vec::new(),
             primary: None,
+            write: None,
             reason: macportsbrew_domain::Reason::new("reason.verify_resolution"),
         },
     );
@@ -804,6 +805,7 @@ fn every_error_id() -> Vec<ErrorId> {
         ErrorId::PlanNotShown,
         ErrorId::NoScriptRoute,
         ErrorId::PrimaryNeedsShim,
+        ErrorId::ShimNameNotAdmitted,
         ErrorId::UserAborted,
         ErrorId::SafetyUnverifiable,
         ErrorId::ProviderPresenceUnproven,
@@ -834,6 +836,7 @@ fn every_error_id() -> Vec<ErrorId> {
             | ErrorId::PlanNotShown
             | ErrorId::NoScriptRoute
             | ErrorId::PrimaryNeedsShim
+            | ErrorId::ShimNameNotAdmitted
             | ErrorId::UserAborted
             | ErrorId::SafetyUnverifiable
             | ErrorId::ProviderPresenceUnproven

@@ -534,8 +534,8 @@ fn invariant_19_a_stateful_package_stops_the_plan_at_manual_review() {
         "stateful package must stop the plan"
     );
     let plan: Value = serde_json::from_slice(&out.stdout).expect("plan JSON");
-    // `plan.v2` (work order 16 part H).
-    assert_eq!(plan["schemaVersion"], 2);
+    // `plan.v3` (work order 16 part I-2).
+    assert_eq!(plan["schemaVersion"], 3);
 }
 
 #[test]

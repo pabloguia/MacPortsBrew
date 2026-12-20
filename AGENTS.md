@@ -141,14 +141,14 @@ number (INV-19).
 As implemented in `StepKind` (`crates/domain/src/plan.rs`):
 
 ```
-SNAPSHOT_BEFORE -> ADD_DESTINATION -> VERIFY_DESTINATION -> SET_PRIMARY
+SNAPSHOT_BEFORE -> ADD_DESTINATION -> VERIFY_DESTINATION -> SET_PRIMARY -> [WRITE_SHIM ...] -> [WRITE_PATH_BLOCK]
 -> VERIFY_RESOLUTION -> [REMOVE_SOURCE -> VERIFY_REMOVAL] -> [CLEANUP_REVIEW]
--> RECORD_HISTORY        (MANUAL_REVIEW may replace any step and halts)
+-> RECORD_HISTORY (MANUAL_REVIEW may replace any step and halts); revert removes the block, then the shims
 ```
 
 `MigrationPlan::check_ordering` enforces that no `REMOVE_SOURCE` precedes the
-`VERIFY_DESTINATION` guarding it (INV-01). The plan is the contract: the
-executor runs plan steps and nothing else (INV-02).
+`VERIFY_DESTINATION` guarding it (INV-01) and the layer-4 write rules. The plan
+is the contract: the executor runs plan steps and nothing else (INV-02).
 
 ## Primary provider (SE-036)
 

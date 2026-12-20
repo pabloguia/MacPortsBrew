@@ -110,7 +110,7 @@ Steps, in order
 
 The macports copy of htop stays installed beside the new one. To remove it once the destination is verified, run the command again with --remove-source (and without --retain-source).
 
-Plan digest: sha256:9dc3c8e5d3175c76e251983fcdbd0bbb2c3f2d6946be011717989ad83fbfb9ed
+Plan digest: sha256:c6125391ca80f491f2a562552e4ec3f952b6b82cd66e36f967f38b2e316c962f
 
 Shown only; nothing was run. With --yes (and without --dry-run) the plan is put to the execution gate, which refuses every plan this build produces.
 
@@ -167,7 +167,7 @@ that changes it is refused while it does. `macportsbrew doctor` lists the same
 files. The same holds in the other direction.
 
 Add `--json` for the machine-readable form — see
-[`../docs/schemas/plan.v2.md`](../docs/schemas/plan.v2.md).
+[`../docs/schemas/plan.v3.md`](../docs/schemas/plan.v3.md).
 
 ## What a full migration plan will contain
 
@@ -189,13 +189,15 @@ Identical to the other direction, because it is the same planner:
    static links, a binary outside the file list or a script body's own lookups, and it
    cannot prove what dyld loads.
 4. **Set primary** — see [Primary Provider](Primary-Provider.md).
-5. **Verify resolution.**
-6. **Remove source** — only with `--remove-source`, and only reachable after
+5. **Write the shim and the PATH block** — only when a consented layer-4 shim
+   is planned. This build plans none.
+6. **Verify resolution.**
+7. **Remove source** — only with `--remove-source`, and only reachable after
    step 3 passed; without the flag the plan has no removal, removal check or
    cleanup review.
-7. **Verify removal.**
-8. **Cleanup review.**
-9. **Record history** — designed; 0.1.0 keeps no history.
+8. **Verify removal.**
+9. **Cleanup review.**
+10. **Record history** — designed; 0.1.0 keeps no history.
 
 **Nothing is removed from MacPorts until the Homebrew package is installed and
 verified** (a test enforces that ordering), and because of that ordering a

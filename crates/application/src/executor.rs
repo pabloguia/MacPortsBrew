@@ -1047,6 +1047,8 @@ fn next_action_guarded(
         // Handled by the guard above; listed so a new kind must be placed.
         StepKind::AddDestination
         | StepKind::SetPrimary
+        | StepKind::WriteShim
+        | StepKind::WritePathBlock
         | StepKind::RemoveSource
         | StepKind::CleanupReview => guard(step),
         StepKind::ManualReview => Action::Halt(HaltReason::ManualReview { step: step.index }),
@@ -1069,8 +1071,12 @@ fn mutating_action(
         StepKind::CleanupReview if source_kept_before(plan, position, records) => {
             return Action::PassOver(Disposition::SourceKeptUnchecked);
         }
-        // Never dispatched: a layer that does not exist, and a review.
-        StepKind::SetPrimary | StepKind::CleanupReview => {
+        // Never dispatched in this slice: primary selection, a layer-4 write
+        // (the writer lands in I-6), and a review.
+        StepKind::SetPrimary
+        | StepKind::WriteShim
+        | StepKind::WritePathBlock
+        | StepKind::CleanupReview => {
             return guard(step);
         }
         _ => return Action::Halt(HaltReason::RecordsDoNotMatchPlan),
@@ -1334,6 +1340,7 @@ pub fn judge_resolution(
         .and_then(|s| s.primary.as_ref())
         .and_then(|d| match d {
             PrimaryDecision::NothingToChange { path_used, .. }
+            | PrimaryDecision::ShimPlanned { path_used, .. }
             | PrimaryDecision::Refused { path_used, .. } => Some(path_used.as_slice()),
             PrimaryDecision::NoExecutables | PrimaryDecision::Unknown => None,
         });

@@ -14,7 +14,8 @@ use macportsbrew_domain::plan::PLAN_SCHEMA_VERSION;
 use macportsbrew_domain::{
     evaluate, evaluate_with, expectation_for, CommandTarget, Elevation, ExpectationError,
     FailureCause, LinkedReport, MigrationPlan, MigrationStep, Outcome, PackageIdentity,
-    PlanCommand, ProcessEnd, ProviderId, ReadOutput, Reason, StepKind, SuccessSemantic, Verdict,
+    PlanCommand, PlanPurpose, ProcessEnd, ProviderId, ReadOutput, Reason, StepKind,
+    SuccessSemantic, Verdict,
 };
 use std::collections::BTreeMap;
 
@@ -36,6 +37,7 @@ fn cmd(success: SuccessSemantic, argv: &[&str]) -> PlanCommand {
 fn step(index: u32, kind: StepKind, provider: &str, command: PlanCommand) -> MigrationStep {
     MigrationStep {
         primary: None,
+        write: None,
         index,
         kind,
         provider: Some(ProviderId::new(provider)),
@@ -70,6 +72,7 @@ fn plan(source_name: &str, destination_name: &str, command: &PlanCommand) -> Mig
         risks: vec![],
         elevated_steps: vec![],
         policy_version: "0".into(),
+        purpose: PlanPurpose::Migrate,
         dry_run_only: true,
     }
 }
