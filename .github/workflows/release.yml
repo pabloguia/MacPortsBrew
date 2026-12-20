@@ -185,9 +185,32 @@ jobs:
       # does not ship the binary: the first dispatch dry run (run 40242713201,
       # 2026-10-25) failed that stage on both runners with "command not found"
       # while every other stage passed. Installed the way repository-validation.yml
-      # installs it on its macOS runners. This job holds no secret.
+      # installs it on its macOS runners: the official 0.11.0 release, not
+      # Homebrew. This job holds no secret.
       - name: Install shellcheck
-        run: brew install shellcheck
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64)
+              asset=shellcheck-v0.11.0.darwin.x86_64.tar.gz
+              digest=c2c15e08df0e8fbc374c335b230a7ee958c313fa5714817a59aa59f1aa594f51
+              ;;
+            arm64)
+              asset=shellcheck-v0.11.0.darwin.aarch64.tar.gz
+              digest=339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f
+              ;;
+            *)
+              echo "unsupported macOS architecture: $(uname -m)" >&2
+              exit 1
+              ;;
+          esac
+          dest="$RUNNER_TEMP/shellcheck"
+          mkdir -p "$dest"
+          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/$asset" -o "$dest/$asset"
+          printf '%s  %s\n' "$digest" "$dest/$asset" | shasum -a 256 -c
+          tar -xzf "$dest/$asset" -C "$dest"
+          echo "$dest/shellcheck-v0.11.0" >> "$GITHUB_PATH"
+          "$dest/shellcheck-v0.11.0/shellcheck" --version
 
       - name: Validation (tests and the fixture matrix, as ordinary CI runs them)
         run: scripts/validate.sh
