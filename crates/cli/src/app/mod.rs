@@ -40,8 +40,8 @@ plans; it changes nothing.",
 equivalent packages, explains which provider is the better choice for each package on this \
 machine, and builds reviewable migration plans. `mpb` is the same program under a shorter name.\n\n\
 This version changes nothing on your machine: `migrate --yes` shows why each plan is refused, \
-and nothing runs. A plan lists the commands a migration would run, in order, with how to check \
-each one, so you can carry it out yourself."
+and nothing runs. A plan lists the steps a migration would take, in order, with the command \
+where a step names one and how to check each one, so you can carry it out yourself."
 )]
 pub struct Cli {
     /// Machine-readable output with a versioned schema, on stdout only.
@@ -189,8 +189,9 @@ pub enum Command {
         limit: u16,
     },
     /// The plan that puts back what one run changed (`--plan --run <id>`).
-    /// Nothing is executed in this build; without `--plan` the plan is put to
-    /// the execution gate, which refuses it.
+    /// Nothing is executed in this build. An unrecorded run id answers that
+    /// the run is not recorded (exit 8). A recorded run's plan, without
+    /// `--plan`, is put to the execution gate, which refuses it.
     Restore {
         /// Show the plan and run nothing.
         #[arg(long)]
