@@ -109,10 +109,36 @@ jobs:
 
       # `validate.sh` has a shellcheck stage (F-45) and the macOS runner image does
       # not ship the binary: the stage failed with "command not found" on all four
-      # runners while everything else passed. The Linux job installs it the same
-      # way, from apt.
+      # runners while everything else passed. The Linux job installs it from apt.
+      # Homebrew is not used here: on the 20261215 Intel images `brew install
+      # shellcheck` builds python@3.15 and sphinx-doc from source and fails
+      # before the stage runs. The official 0.11.0 release is the version
+      # validate.sh already names. Digests are the GitHub release asset
+      # SHA-256 values, read 2026-12-20.
       - name: Install shellcheck
-        run: brew install shellcheck
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64)
+              asset=shellcheck-v0.11.0.darwin.x86_64.tar.gz
+              digest=c2c15e08df0e8fbc374c335b230a7ee958c313fa5714817a59aa59f1aa594f51
+              ;;
+            arm64)
+              asset=shellcheck-v0.11.0.darwin.aarch64.tar.gz
+              digest=339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f
+              ;;
+            *)
+              echo "unsupported macOS architecture: $(uname -m)" >&2
+              exit 1
+              ;;
+          esac
+          dest="$RUNNER_TEMP/shellcheck"
+          mkdir -p "$dest"
+          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/$asset" -o "$dest/$asset"
+          printf '%s  %s\n' "$digest" "$dest/$asset" | shasum -a 256 -c
+          tar -xzf "$dest/$asset" -C "$dest"
+          echo "$dest/shellcheck-v0.11.0" >> "$GITHUB_PATH"
+          "$dest/shellcheck-v0.11.0/shellcheck" --version
 
       - name: Full validation, including the deployment-target assertion on both artifacts
         run: scripts/validate.sh --full
