@@ -753,7 +753,7 @@ push_assert "git $PUSH with a credential rewrite of this origin is allowed" allo
 rm -rf "$d"
 d="$(push_repo topic "https://x-access-token:not-a-secret@github.com/someone/else.git")"
 CLAUDE_PROJECT_DIR="$d" out="$(printf '%s' "$(bash_input "git $PUSH -u origin topic")" | "$HERE/$G" 2>&1)"
-if printf '%s' "$out" | grep -Eq '"permissionDecision": *"deny"' && ! printf '%s' "$out" | grep -q 'not-a-secret'; then
+if grep -Eq '"permissionDecision": *"deny"' <<< "$out" && ! grep -q 'not-a-secret' <<< "$out"; then
   pass=$((pass + 1))
 else
   failures+=("git $PUSH with a credential URL of another repository is denied without echoing the credential")
