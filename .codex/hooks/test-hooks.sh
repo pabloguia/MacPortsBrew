@@ -744,6 +744,21 @@ rm -rf "$d"
 d="$(push_repo topic "https://github.com/pabloguia/MacPortsBrew.git")"
 push_assert "git $PUSH with the https origin is allowed"      allow "git $PUSH -u origin topic"
 rm -rf "$d"
+# A session credential rewrite leaves the stored remote alone and makes
+# `git remote get-url` return the same repository with userinfo. The userinfo
+# is not a different repository, and a refusal must not echo it.
+d="$(push_repo topic "https://github.com/pabloguia/MacPortsBrew.git")"
+git -C "$d" config "url.https://x-access-token:not-a-secret@github.com/.insteadOf" "https://github.com/"
+push_assert "git $PUSH with a credential rewrite of this origin is allowed" allow "git $PUSH -u origin topic"
+rm -rf "$d"
+d="$(push_repo topic "https://x-access-token:not-a-secret@github.com/someone/else.git")"
+CLAUDE_PROJECT_DIR="$d" out="$(printf '%s' "$(bash_input "git $PUSH -u origin topic")" | "$HERE/$G" 2>&1)"
+if grep -Eq '"permissionDecision": *"deny"' <<< "$out" && ! grep -q 'not-a-secret' <<< "$out"; then
+  pass=$((pass + 1))
+else
+  failures+=("git $PUSH with a credential URL of another repository is denied without echoing the credential")
+fi
+rm -rf "$d"
 unset d
 assert "git commit naming push is allowed"    "$G" allow  "$(bash_input "git commit -m 'add $PUSH support'")"
 assert "git log is allowed"                   "$G" allow  "$(bash_input 'git log --oneline')"

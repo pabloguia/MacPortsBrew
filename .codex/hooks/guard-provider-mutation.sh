@@ -153,11 +153,14 @@ if grep -Eq "${SEP}git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-][^[:space:]]*)
   if grep -Eqi 'github\.com|git@|https?://|ssh://|file://|[[:space:]]/[^[:space:]]' <<< "$NORM"; then
     deny "Blocked: a push that names a URL or a path. Only the origin remote is allowed, and only when it is this project's repository."
   fi
+  # `git remote get-url` applies `url.*.insteadOf`. Cloud agents rewrite this
+  # project's https remote into the same repository with userinfo. The identity
+  # is the host and the path; the userinfo is not part of it. The refusal does
+  # not print the URL, because that URL can carry the credential.
   PUSH_URL="$(git -C "${CLAUDE_PROJECT_DIR:-.}" remote get-url origin 2>/dev/null || true)"
-  # Cloud agents rewrite origin through url.*.insteadOf to an
-  # x-access-token HTTPS URL; accept that form for this repository only.
-  if ! grep -Eq '^(git@github\.com:|https://(x-access-token:[^@]+@)?github\.com/)pabloguia/MacPortsBrew(\.git)?$' <<< "$PUSH_URL"; then
-    deny "Blocked: the origin remote is not pabloguia/MacPortsBrew on GitHub (it is '${PUSH_URL:-unset}'), so this session does not push. Fix the remote, or push by hand."
+  PUSH_ID="$(printf '%s' "$PUSH_URL" | sed -E 's#^(https?://)[^/@]+@#\1#')"
+  if ! grep -Eq '^(git@github\.com:|https://github\.com/)pabloguia/MacPortsBrew(\.git)?$' <<< "$PUSH_ID"; then
+    deny "Blocked: the origin remote is not pabloguia/MacPortsBrew on GitHub, so this session does not push. Fix the remote, or push by hand."
   fi
   PUSH_BRANCH="$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
   case "$PUSH_BRANCH" in
