@@ -314,7 +314,7 @@ fn migrate_yes_is_refused_for_execution_and_still_renders_the_plan() {
         "{text}"
     );
     assert!(
-        text.contains("To do this yourself, run the commands shown under each step"),
+        text.contains("To do this yourself, take each step of the plan above in order"),
         "what to do by hand follows the reasons: {text}"
     );
     assert!(
