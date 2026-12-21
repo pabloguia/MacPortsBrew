@@ -106,6 +106,10 @@ The binary says so in its own `--help`:
   You can follow a plan by hand, at your own risk; take
   `macportsbrew snapshot --out before.json` first (it replaces an existing file only
   when that file is itself a MacPortsBrew document, and refuses anything else).
+  A plan keeps the source unless you pass `--remove-source`; `--retain-source`
+  is accepted and ignored, and is deprecated. Setting which copy of a tool is
+  primary is recorded as a decision; this build proposes no command for that
+  step.
 - **Mapping looks only at what is already installed.** In 0.1.0 a package is
   matched to the other provider only if that provider already has an
   equivalent installed, or the small curated table names one. For anything
