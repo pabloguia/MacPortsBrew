@@ -14,6 +14,7 @@
 //! no-mutation grep over `src/` stays meaningful.
 
 use crate::executable::ExecutableName;
+use crate::file_write::{FileWrite, PlanPurpose};
 use crate::ownership::Ownership;
 use crate::package::PackageIdentity;
 use crate::primary::PrimaryDecision;
@@ -35,6 +36,10 @@ pub enum StepKind {
     VerifyDestination,
     /// Make the destination the primary implementation.
     SetPrimary,
+    /// Write one consented shim (layer 4). Mutating; no command.
+    WriteShim,
+    /// Write the managed `PATH` block (layer 4). Mutating; no command.
+    WritePathBlock,
     /// Verify that `PATH` now resolves to the destination.
     VerifyResolution,
     /// Remove the package from the source provider (optional; INV-01).
@@ -60,6 +65,8 @@ impl StepKind {
         match self {
             StepKind::AddDestination
             | StepKind::SetPrimary
+            | StepKind::WriteShim
+            | StepKind::WritePathBlock
             | StepKind::RemoveSource
             | StepKind::CleanupReview => true,
             StepKind::SnapshotBefore
@@ -324,18 +331,6 @@ pub enum CommandTarget {
     /// program is absolute so that correctness does not depend on `PATH`.
     #[default]
     Provider,
-    /// MacPortsBrew itself, for a step it performs rather than delegates —
-    /// selecting the primary provider is the only one, because the shim
-    /// directory is this tool's own (SE-036).
-    ///
-    /// Not a provider invocation, so INV-10's sanitised environment is not what
-    /// governs it. It is equally not something to resolve through `PATH`: the
-    /// program here is the name a person reads in the plan, and an executor
-    /// must not resolve this name through `PATH` — most likely by running the
-    /// binary it is already running, or by performing the step in-process, which
-    /// the executor pass settles and this type does not —
-    /// which is the whole hazard `doctor` exists to warn about.
-    Tool,
 }
 
 /// One verification check of the contract in `04-migration-and-safety.md`.
@@ -482,6 +477,10 @@ pub struct MigrationStep {
     /// is refused by the execution gate (`PRIMARY_DECISION_MISSING`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub primary: Option<PrimaryDecision>,
+    /// The layer-4 write, on `WRITE_SHIM` or `WRITE_PATH_BLOCK` only
+    /// (`plan.v3`). A write has no command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write: Option<FileWrite>,
     /// The reason this step exists, renderable.
     pub reason: Reason,
 }
@@ -583,6 +582,10 @@ pub struct MigrationPlan {
     pub elevated_steps: Vec<u32>,
     /// The policy version the plan was built under.
     pub policy_version: String,
+    /// Which kind of plan this is. Absent reads as [`PlanPurpose::Migrate`].
+    /// Rule 6 of [`Self::check_ordering`] applies only to a restore.
+    #[serde(default)]
+    pub purpose: PlanPurpose,
     /// Whether the build that produced this plan can execute its mutating
     /// steps: the planner writes `!THIS_BUILD_DISPATCHES_MUTATIONS`, so this is
     /// `true` for every plan this build produces and describes a compile-time
@@ -634,7 +637,7 @@ pub const THIS_BUILD_DISPATCHES_MUTATIONS: bool = false;
 pub const THIS_BUILD_OBSERVES_LIVENESS_PROBE: bool = true;
 
 /// The current plan schema version.
-pub const PLAN_SCHEMA_VERSION: u32 = 2;
+pub const PLAN_SCHEMA_VERSION: u32 = 3;
 
 impl MigrationPlan {
     /// True when any step is a manual-review stop.
@@ -867,6 +870,211 @@ impl MigrationPlan {
                 _ => return Err("a mutating plan must start with SnapshotBefore".into()),
             }
         }
+        self.check_write_ordering()?;
+        Ok(())
+    }
+
+    /// Layer-4 ordering (`docs/passes/16-plans/I.md` D2, A4, A5). Every
+    /// occurrence is checked, never the first one alone.
+    fn check_write_ordering(&self) -> Result<(), String> {
+        let blocks = self
+            .steps
+            .iter()
+            .filter(|s| s.kind == StepKind::WritePathBlock)
+            .count();
+        if blocks > 1 {
+            return Err("a plan carries more than one WRITE_PATH_BLOCK".into());
+        }
+        for step in &self.steps {
+            let is_write = matches!(step.kind, StepKind::WriteShim | StepKind::WritePathBlock);
+            match (is_write, &step.write) {
+                (true, None) => {
+                    return Err(format!("step {} is a write with no FileWrite", step.index));
+                }
+                (false, Some(_)) => {
+                    return Err(format!(
+                        "step {} carries a FileWrite and is not a write step",
+                        step.index
+                    ));
+                }
+                (true, Some(write)) => {
+                    if !step.commands.is_empty() {
+                        return Err(format!(
+                            "step {} is a write and carries a command",
+                            step.index
+                        ));
+                    }
+                    if !write.reverse_matches_operation() {
+                        return Err(format!(
+                            "step {} is missing the reverse its operation requires",
+                            step.index
+                        ));
+                    }
+                    if !write.paths_are_admitted() {
+                        return Err(format!(
+                            "step {} names a path a write may not use",
+                            step.index
+                        ));
+                    }
+                    let kind_matches = matches!(
+                        (step.kind, write),
+                        (StepKind::WriteShim, FileWrite::Shim(_))
+                            | (StepKind::WritePathBlock, FileWrite::PathBlock(_))
+                    );
+                    if !kind_matches {
+                        return Err(format!("step {} write does not match its kind", step.index));
+                    }
+                }
+                (false, None) => {}
+            }
+        }
+
+        let indices = |kind: StepKind| -> Vec<usize> {
+            self.steps
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.kind == kind)
+                .map(|(i, _)| i)
+                .collect()
+        };
+        let verify_dest = indices(StepKind::VerifyDestination);
+        let verify_res = indices(StepKind::VerifyResolution);
+
+        // Rule 1, and rule 6 for a restore.
+        for (i, step) in self.steps.iter().enumerate() {
+            let Some(write) = step.write.as_ref() else {
+                continue;
+            };
+            if !write.is_create_or_replace() {
+                continue;
+            }
+            let restore_replace = self.purpose == PlanPurpose::Restore
+                && matches!(
+                    write,
+                    FileWrite::Shim(w) if matches!(w.operation, crate::file_write::ShimOperation::Replace { .. })
+                );
+            if restore_replace {
+                if !verify_res.iter().any(|&r| r > i) {
+                    return Err(
+                        "a restore WRITE_SHIM Replace has no VERIFY_RESOLUTION after it".into(),
+                    );
+                }
+                continue;
+            }
+            if !verify_dest.iter().any(|&d| d < i) {
+                return Err(format!(
+                    "step {} Create or Replace has no VERIFY_DESTINATION before it",
+                    step.index
+                ));
+            }
+            if !verify_res.iter().any(|&r| r > i) {
+                return Err(format!(
+                    "step {} Create or Replace has no VERIFY_RESOLUTION after it",
+                    step.index
+                ));
+            }
+        }
+
+        // Rule 2: every shim create/replace precedes the block create/replace.
+        let shim_forward: Vec<usize> = self
+            .steps
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| {
+                s.kind == StepKind::WriteShim
+                    && s.write
+                        .as_ref()
+                        .is_some_and(FileWrite::is_create_or_replace)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        let block_forward: Vec<usize> = self
+            .steps
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| {
+                s.kind == StepKind::WritePathBlock
+                    && s.write
+                        .as_ref()
+                        .is_some_and(FileWrite::is_create_or_replace)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        for &shim in &shim_forward {
+            for &block in &block_forward {
+                if shim > block {
+                    return Err(
+                        "a WRITE_SHIM Create or Replace follows the WRITE_PATH_BLOCK".into(),
+                    );
+                }
+            }
+        }
+
+        // Rule 3: a revert removes the block before every shim.
+        if self.purpose == PlanPurpose::Revert {
+            let block_remove: Vec<usize> = self
+                .steps
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| {
+                    s.kind == StepKind::WritePathBlock
+                        && s.write.as_ref().is_some_and(FileWrite::is_remove)
+                })
+                .map(|(i, _)| i)
+                .collect();
+            let shim_remove: Vec<usize> = self
+                .steps
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| {
+                    s.kind == StepKind::WriteShim
+                        && s.write.as_ref().is_some_and(FileWrite::is_remove)
+                })
+                .map(|(i, _)| i)
+                .collect();
+            for &block in &block_remove {
+                for &shim in &shim_remove {
+                    if block > shim {
+                        return Err("a WRITE_PATH_BLOCK Remove follows a WRITE_SHIM Remove".into());
+                    }
+                }
+            }
+        }
+
+        // Rule 4: one path is never both removed and created or replaced.
+        let mut forward_paths = Vec::new();
+        let mut remove_paths = Vec::new();
+        for step in &self.steps {
+            if let Some(write) = &step.write {
+                if write.is_remove() {
+                    remove_paths.push(write.path().to_string());
+                } else {
+                    forward_paths.push(write.path().to_string());
+                }
+            }
+        }
+        for path in &forward_paths {
+            if remove_paths.iter().any(|p| p == path) {
+                return Err(format!(
+                    "path {path} is both removed and created or replaced"
+                ));
+            }
+        }
+
+        // Rule 7: a migrate shim removal is verified after it.
+        if self.purpose == PlanPurpose::Migrate {
+            for (i, step) in self.steps.iter().enumerate() {
+                if step.kind == StepKind::WriteShim
+                    && step.write.as_ref().is_some_and(FileWrite::is_remove)
+                    && !verify_res.iter().any(|&r| r > i)
+                {
+                    return Err(
+                        "a WRITE_SHIM Remove in a migrate plan has no VERIFY_RESOLUTION after it"
+                            .into(),
+                    );
+                }
+            }
+        }
         Ok(())
     }
 }
@@ -1091,6 +1299,7 @@ mod tests {
     fn step(index: u32, kind: StepKind) -> MigrationStep {
         MigrationStep {
             primary: None,
+            write: None,
             index,
             kind,
             provider: None,
@@ -1197,6 +1406,7 @@ mod tests {
             risks: vec![],
             elevated_steps: vec![],
             policy_version: "0".into(),
+            purpose: PlanPurpose::Migrate,
             dry_run_only: true,
         }
     }
@@ -1422,5 +1632,384 @@ mod tests {
         assert!(written.get("sourceOwnership").is_none());
         let read: MigrationPlan = serde_json::from_value(written).unwrap();
         assert_eq!(read.source_ownership, None);
+    }
+
+    fn shim_create(name: &str) -> FileWrite {
+        FileWrite::Shim(crate::file_write::ShimWrite {
+            path: format!("/home/u/.local/share/macportsbrew/bin/{name}"),
+            name: crate::shim_name::ShimName::parse(name).expect("a legal name"),
+            operation: crate::file_write::ShimOperation::Create {
+                target: format!("/opt/dest/bin/{name}"),
+            },
+            slot: crate::file_write::ShimSlot::Absent,
+            directories: Vec::new(),
+            reverse: Some(crate::file_write::WriteReverse::RemoveShim {
+                expect: format!("/opt/dest/bin/{name}"),
+            }),
+        })
+    }
+
+    fn shim_remove(name: &str) -> FileWrite {
+        FileWrite::Shim(crate::file_write::ShimWrite {
+            path: format!("/home/u/.local/share/macportsbrew/bin/{name}"),
+            name: crate::shim_name::ShimName::parse(name).expect("a legal name"),
+            operation: crate::file_write::ShimOperation::Remove {
+                expect: format!("/opt/dest/bin/{name}"),
+            },
+            slot: crate::file_write::ShimSlot::RecordedShim {
+                target: format!("/opt/dest/bin/{name}"),
+            },
+            directories: Vec::new(),
+            reverse: None,
+        })
+    }
+
+    fn block_create() -> FileWrite {
+        FileWrite::PathBlock(crate::file_write::PathBlockWrite {
+            path: "/home/u/.zprofile".into(),
+            operation: crate::file_write::BlockOperation::Create,
+            planned: crate::file_write::ShellFileState::Absent,
+            block_before: None,
+            block_after: Some("# >>> macportsbrew >>>\n".into()),
+            preview: "+# >>> macportsbrew >>>\n".into(),
+            reverse: Some(crate::file_write::WriteReverse::RemoveBlock),
+        })
+    }
+
+    fn block_remove() -> FileWrite {
+        FileWrite::PathBlock(crate::file_write::PathBlockWrite {
+            path: "/home/u/.zprofile".into(),
+            operation: crate::file_write::BlockOperation::Remove,
+            planned: crate::file_write::ShellFileState::Absent,
+            block_before: Some("# >>> macportsbrew >>>\n".into()),
+            block_after: None,
+            preview: "-# >>> macportsbrew >>>\n".into(),
+            reverse: None,
+        })
+    }
+
+    fn with_write(index: u32, kind: StepKind, write: FileWrite) -> MigrationStep {
+        let mut s = step(index, kind);
+        s.write = Some(write);
+        s
+    }
+
+    fn ordered_migrate_writes() -> MigrationPlan {
+        plan(vec![
+            step(1, StepKind::SnapshotBefore),
+            step(2, StepKind::AddDestination),
+            step(3, StepKind::VerifyDestination),
+            step(4, StepKind::SetPrimary),
+            with_write(5, StepKind::WriteShim, shim_create("git")),
+            with_write(6, StepKind::WritePathBlock, block_create()),
+            step(7, StepKind::VerifyResolution),
+            step(8, StepKind::RecordHistory),
+        ])
+    }
+
+    #[test]
+    fn write_kinds_are_mutating() {
+        assert!(StepKind::WriteShim.is_mutating());
+        assert!(StepKind::WritePathBlock.is_mutating());
+    }
+
+    #[test]
+    fn a_ordered_layer4_migrate_plan_passes() {
+        ordered_migrate_writes()
+            .check_ordering()
+            .expect("the D2 order");
+    }
+
+    #[test]
+    fn invariant_01_no_write_step_precedes_the_verify_destination_guarding_it() {
+        let mut p = ordered_migrate_writes();
+        p.steps.swap(2, 4);
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        let err = p.check_ordering().expect_err("write before its guard");
+        assert!(err.contains("VERIFY_DESTINATION"), "{err}");
+    }
+
+    #[test]
+    fn invariant_01_a_write_without_a_verify_resolution_after_it_is_refused() {
+        let mut p = ordered_migrate_writes();
+        p.steps.retain(|s| s.kind != StepKind::VerifyResolution);
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        let err = p
+            .check_ordering()
+            .expect_err("no resolution after the write");
+        assert!(err.contains("VERIFY_RESOLUTION"), "{err}");
+    }
+
+    #[test]
+    fn a_second_write_is_ordered_even_when_the_first_is_not_the_violation() {
+        let mut p = ordered_migrate_writes();
+        // A second shim after the resolution: the first occurrence is fine, so
+        // a check that looked only at `.position()` would pass.
+        p.steps
+            .insert(7, with_write(0, StepKind::WriteShim, shim_create("curl")));
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        let err = p
+            .check_ordering()
+            .expect_err("the later write is unordered");
+        assert!(err.contains("VERIFY_RESOLUTION"), "{err}");
+    }
+
+    #[test]
+    fn a_shim_create_after_the_block_create_is_refused() {
+        let mut p = ordered_migrate_writes();
+        p.steps.swap(4, 5);
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        let err = p.check_ordering().expect_err("rule 2");
+        assert!(err.contains("WRITE_PATH_BLOCK"), "{err}");
+    }
+
+    #[test]
+    fn a_revert_removes_the_block_before_the_shims() {
+        let good = {
+            let mut p = plan(vec![
+                step(1, StepKind::SnapshotBefore),
+                with_write(2, StepKind::WritePathBlock, block_remove()),
+                with_write(3, StepKind::WriteShim, shim_remove("git")),
+                step(4, StepKind::RecordHistory),
+            ]);
+            p.purpose = PlanPurpose::Revert;
+            p
+        };
+        good.check_ordering().expect("rule 3");
+        let mut bad = good.clone();
+        bad.steps.swap(1, 2);
+        for (i, s) in bad.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        let err = bad.check_ordering().expect_err("block after shim");
+        assert!(err.contains("WRITE_PATH_BLOCK"), "{err}");
+    }
+
+    #[test]
+    fn one_path_is_never_both_removed_and_created() {
+        let mut p = ordered_migrate_writes();
+        p.steps
+            .insert(6, with_write(0, StepKind::WriteShim, shim_remove("git")));
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        let err = p.check_ordering().expect_err("rule 4");
+        assert!(err.contains("both removed"), "{err}");
+    }
+
+    #[test]
+    fn a_restore_shim_replace_needs_no_verify_destination() {
+        let mut p = plan(vec![
+            step(1, StepKind::SnapshotBefore),
+            with_write(
+                2,
+                StepKind::WriteShim,
+                FileWrite::Shim(crate::file_write::ShimWrite {
+                    path: "/home/u/.local/share/macportsbrew/bin/git".into(),
+                    name: crate::shim_name::ShimName::parse("git").unwrap(),
+                    operation: crate::file_write::ShimOperation::Replace {
+                        from: "/opt/old/bin/git".into(),
+                        target: "/opt/new/bin/git".into(),
+                    },
+                    slot: crate::file_write::ShimSlot::RecordedShim {
+                        target: "/opt/old/bin/git".into(),
+                    },
+                    directories: Vec::new(),
+                    reverse: Some(crate::file_write::WriteReverse::RestoreShim {
+                        from: "/opt/old/bin/git".into(),
+                    }),
+                }),
+            ),
+            step(3, StepKind::VerifyResolution),
+            step(4, StepKind::RecordHistory),
+        ]);
+        p.purpose = PlanPurpose::Restore;
+        p.check_ordering().expect("rule 6");
+        p.purpose = PlanPurpose::Migrate;
+        let err = p.check_ordering().expect_err("migrate cannot use rule 6");
+        assert!(err.contains("VERIFY_DESTINATION"), "{err}");
+    }
+
+    #[test]
+    fn a_migrate_shim_remove_needs_a_verify_resolution_after_it() {
+        let mut p = plan(vec![
+            step(1, StepKind::SnapshotBefore),
+            step(2, StepKind::VerifyDestination),
+            with_write(3, StepKind::WriteShim, shim_remove("git")),
+            step(4, StepKind::RecordHistory),
+        ]);
+        let err = p.check_ordering().expect_err("rule 7");
+        assert!(err.contains("VERIFY_RESOLUTION"), "{err}");
+        p.steps.insert(3, step(0, StepKind::VerifyResolution));
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        p.check_ordering().expect("resolution after the removal");
+    }
+
+    #[test]
+    fn a_write_step_without_its_file_write_is_refused() {
+        let p = plan(vec![
+            step(1, StepKind::SnapshotBefore),
+            step(2, StepKind::VerifyDestination),
+            step(3, StepKind::WriteShim),
+            step(4, StepKind::VerifyResolution),
+            step(5, StepKind::RecordHistory),
+        ]);
+        let err = p.check_ordering().expect_err("presence");
+        assert!(err.contains("no FileWrite"), "{err}");
+    }
+
+    #[test]
+    fn a_create_without_its_reverse_is_refused() {
+        let mut write = shim_create("git");
+        if let FileWrite::Shim(w) = &mut write {
+            w.reverse = None;
+        }
+        let mut p = ordered_migrate_writes();
+        p.steps[4].write = Some(write);
+        let err = p.check_ordering().expect_err("reverse");
+        assert!(err.contains("reverse"), "{err}");
+    }
+
+    #[test]
+    fn a_create_whose_reverse_is_the_wrong_kind_is_refused() {
+        let mut write = shim_create("git");
+        if let FileWrite::Shim(w) = &mut write {
+            w.reverse = Some(crate::file_write::WriteReverse::RestoreShim {
+                from: "/opt/old/bin/git".into(),
+            });
+        }
+        let mut p = ordered_migrate_writes();
+        p.steps[4].write = Some(write);
+        let err = p.check_ordering().expect_err("wrong reverse");
+        assert!(err.contains("reverse"), "{err}");
+    }
+
+    #[test]
+    fn a_later_create_before_its_verify_destination_is_refused() {
+        let mut p = ordered_migrate_writes();
+        // First write is ordered; a second create is inserted before the guard.
+        p.steps
+            .insert(2, with_write(0, StepKind::WriteShim, shim_create("curl")));
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        let err = p
+            .check_ordering()
+            .expect_err("the earlier write is unordered");
+        assert!(err.contains("VERIFY_DESTINATION"), "{err}");
+    }
+
+    #[test]
+    fn a_later_shim_create_after_the_block_is_refused() {
+        let mut p = ordered_migrate_writes();
+        p.steps
+            .insert(6, with_write(0, StepKind::WriteShim, shim_create("curl")));
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        let err = p.check_ordering().expect_err("rule 2, later shim");
+        assert!(err.contains("WRITE_PATH_BLOCK"), "{err}");
+    }
+
+    #[test]
+    fn a_later_revert_shim_remove_before_the_block_is_refused() {
+        let mut p = plan(vec![
+            step(1, StepKind::SnapshotBefore),
+            with_write(2, StepKind::WritePathBlock, block_remove()),
+            with_write(3, StepKind::WriteShim, shim_remove("git")),
+            step(4, StepKind::RecordHistory),
+        ]);
+        p.purpose = PlanPurpose::Revert;
+        p.steps
+            .insert(1, with_write(0, StepKind::WriteShim, shim_remove("curl")));
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        let err = p.check_ordering().expect_err("rule 3, earlier shim");
+        assert!(err.contains("WRITE_PATH_BLOCK"), "{err}");
+    }
+
+    #[test]
+    fn a_later_migrate_shim_remove_without_resolution_is_refused() {
+        let p = plan(vec![
+            step(1, StepKind::SnapshotBefore),
+            step(2, StepKind::VerifyDestination),
+            with_write(3, StepKind::WriteShim, shim_remove("git")),
+            step(4, StepKind::VerifyResolution),
+            with_write(5, StepKind::WriteShim, shim_remove("curl")),
+            step(6, StepKind::RecordHistory),
+        ]);
+        let err = p.check_ordering().expect_err("rule 7, later remove");
+        assert!(err.contains("VERIFY_RESOLUTION"), "{err}");
+    }
+
+    #[test]
+    fn a_tool_target_does_not_deserialise() {
+        assert!(serde_json::from_str::<CommandTarget>(r#"{"target":"TOOL"}"#).is_err());
+    }
+
+    #[test]
+    fn a_directory_that_is_not_an_ancestor_of_the_shim_is_refused() {
+        let mut write = shim_create("git");
+        if let FileWrite::Shim(w) = &mut write {
+            w.directories = vec!["/opt/homebrew".into()];
+        }
+        let mut p = ordered_migrate_writes();
+        p.steps[4].write = Some(write);
+        let err = p.check_ordering().expect_err("foreign directory");
+        assert!(err.contains("path"), "{err}");
+    }
+
+    #[test]
+    fn a_create_against_a_recorded_slot_is_refused() {
+        let mut write = shim_create("git");
+        if let FileWrite::Shim(w) = &mut write {
+            w.slot = crate::file_write::ShimSlot::RecordedShim {
+                target: "/opt/dest/bin/git".into(),
+            };
+        }
+        let mut p = ordered_migrate_writes();
+        p.steps[4].write = Some(write);
+        let err = p.check_ordering().expect_err("slot disagrees");
+        assert!(err.contains("path"), "{err}");
+    }
+
+    #[test]
+    fn a_write_path_with_dot_dot_is_refused() {
+        let mut write = shim_create("git");
+        if let FileWrite::Shim(w) = &mut write {
+            w.path = "/home/u/.local/share/macportsbrew/bin/../git".into();
+        }
+        let mut p = ordered_migrate_writes();
+        p.steps[4].write = Some(write);
+        let err = p.check_ordering().expect_err("dot-dot path");
+        assert!(err.contains("path"), "{err}");
+    }
+
+    #[test]
+    fn invariant_01_no_remove_source_precedes_a_shims_verify_resolution() {
+        let mut p = ordered_migrate_writes();
+        p.steps.push(step(0, StepKind::RemoveSource));
+        p.steps.swap(6, 8);
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            s.index = u32::try_from(i).unwrap() + 1;
+        }
+        let err = p
+            .check_ordering()
+            .expect_err("removal before the shim's resolution");
+        assert!(
+            err.contains("VERIFY_RESOLUTION") || err.contains("VerifyResolution"),
+            "{err}"
+        );
     }
 }

@@ -30,6 +30,7 @@ describes the ones a user sees. (DP-045, ruled
 
 ### Changed after the release candidate
 
+- **A plan can describe a layer-4 write** (work order 16 part I-2, SE-115). `plan --json`, `migrate --json` and `restore --json` move to schema version 3. A write is a plan step with its reverse, never a command, and `TOOL` is gone from the command target. This build still plans no shim and still runs nothing.
 - **The 0.1.0 user account, `--help` and the wiki were corrected to match this build.** `plan` and `migrate` keep the source unless `--remove-source` is given; `--retain-source` is accepted and ignored. A plan lists its steps in order; a command appears only where a step names one, and setting the primary is a decision with no command in this build. `history` reads this machine's record and, because 0.1.0 records no run, answers that none are recorded. `restore --run` without `--plan` answers `RUN_NOT_FOUND` (exit 8) for an unrecorded id; the execution gate's refusal (exit 4) applies only after a recorded run is found, which no 0.1.0 user has. The release workflow and `scripts/build-release.sh` are in the repository; a release `--version` still has four lines because the release path does not set `MPB_BUILD_NUMBER`.
 - **Removal stays opt-in by construction** (work order 16 part K-8, SE-114). A check on every test run now holds that a `plan` or `migrate` plan keeps the source unless `--remove-source` is given and that a removal command is handed over only with the witness minted for it. Nothing a person sees changes, and this build still dispatches nothing.
 - **A plan that would build from source says what that costs** (work order 16 part K-7, SE-109, SE-114). When the destination has no ready-built package for this machine, the plan names why and that the build needs the Command Line Tools or Xcode, which it cannot check against this macOS or for an accepted licence; when it cannot tell, it says so rather than promising a build. Neither stops the plan. `doctor`'s developer-tools finding now says a developer directory is selected (which may be Xcode) rather than that the Command Line Tools are installed, and an `xcode-select` that timed out or was killed is reported as not known rather than missing.
@@ -208,7 +209,7 @@ describes the ones a user sees. (DP-045, ruled
   it cannot say. Nothing is executed: `restore --run <id>` without `--plan`
   puts a recorded run's plan to the execution gate, which refuses it (exit 4)
   (with no record of that run it answers `RUN_NOT_FOUND`, exit 8, first), and
-  `restore --snapshot` is not built (exit 1). `--json`: `restore.v2`.
+  `restore --snapshot` is not built (exit 1). `--json`: `restore.v3`.
 - `macportsbrew history` and `history show <id>`: the runs this MacPortsBrew has
   made, newest first, and one run's steps, snapshot and whether it can be put
   back (restorability is derived when read, never stored). Read-only, creates

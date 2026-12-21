@@ -1021,6 +1021,8 @@ fn refusals(
             StepKind::SnapshotBefore
             | StepKind::AddDestination
             | StepKind::SetPrimary
+            | StepKind::WriteShim
+            | StepKind::WritePathBlock
             | StepKind::VerifyResolution
             | StepKind::RemoveSource
             | StepKind::CleanupReview
@@ -1233,7 +1235,8 @@ fn name_set<'a>(
 /// The primary rules of F.md Design §4, read from the plan alone: exactly one
 /// decision, on a command-less `SET_PRIMARY`; a refusal for every decision but
 /// `NOTHING_TO_CHANGE` and `NO_EXECUTABLES`, whatever the allowance; and the
-/// four executable lists equal.
+/// four executable lists equal. `SHIM_PLANNED` is refused as
+/// `PRIMARY_NEEDS_SHIM` until I-3 builds the five-list check.
 fn primary_refusals(plan: &MigrationPlan, refusals: &mut Vec<ExecutionRefusal>) {
     let set_primary: Vec<&MigrationStep> = plan
         .steps
@@ -1288,6 +1291,12 @@ fn primary_refusals(plan: &MigrationPlan, refusals: &mut Vec<ExecutionRefusal>) 
                 package: *package,
             });
         }
+    }
+    if let PrimaryDecision::ShimPlanned { executables, .. } = decision {
+        refusals.push(ExecutionRefusal::PrimaryNeedsShim {
+            step: step.index,
+            executables: executables.iter().cloned().collect(),
+        });
     }
     let list = decision.executables();
     let mut disagree = |at: u32| {
@@ -1386,6 +1395,8 @@ fn planner_writes_commands_on(kind: StepKind) -> bool {
         // The decision is data, never a command (SG-3): any command on
         // `SET_PRIMARY` is not the planner's.
         StepKind::SetPrimary
+        | StepKind::WriteShim
+        | StepKind::WritePathBlock
         | StepKind::SnapshotBefore
         | StepKind::VerifyResolution
         | StepKind::CleanupReview
@@ -1404,6 +1415,8 @@ fn is_verification(kind: StepKind) -> bool {
         StepKind::SnapshotBefore
         | StepKind::AddDestination
         | StepKind::SetPrimary
+        | StepKind::WriteShim
+        | StepKind::WritePathBlock
         | StepKind::RemoveSource
         | StepKind::CleanupReview
         | StepKind::RecordHistory

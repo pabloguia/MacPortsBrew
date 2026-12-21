@@ -1769,6 +1769,22 @@ fn a_consistent_nothing_to_change_plan_raises_no_primary_refusal() {
 }
 
 #[test]
+fn the_gate_refuses_a_planned_shim_until_the_offer_is_built() {
+    let plan = with_decision(macportsbrew_domain::PrimaryDecision::ShimPlanned {
+        executables: [exe("gnu-sed")].into_iter().collect(),
+        path_used: Vec::new(),
+    });
+    let step = index_of(&plan, StepKind::SetPrimary);
+    assert_eq!(
+        primary_refusals(&plan),
+        [ExecutionRefusal::PrimaryNeedsShim {
+            step,
+            executables: vec![exe("gnu-sed")],
+        }]
+    );
+}
+
+#[test]
 fn the_gate_refuses_primary_needs_shim_before_any_step() {
     let plan = with_decision(macportsbrew_domain::PrimaryDecision::Refused {
         executables: [exe("gnu-sed")].into_iter().collect(),

@@ -27,7 +27,7 @@
 //!
 //! F-50: the scan reached `README.md` and `wiki/*.md` and never `docs/schemas/`,
 //! which is the directory the executor pass is told to build against. Two of
-//! `plan.v2.md`'s samples were wrong when that was found — one carrying an
+//! `plan.v3.md`'s samples were wrong when that was found — one carrying an
 //! elevation F-24's observation had changed a fortnight earlier, and neither
 //! carrying `placeholder`, which the row above them calls always present. Both
 //! were fields an executor must read *before* running anything.
@@ -45,7 +45,7 @@
 //!   get subtly wrong.
 //! - `exit=<n>` — the invocation must exit exactly `n`. The default is `0`,
 //!   which is stricter than the `status.success()` this used to assert, and it
-//!   is what lets a document show a refusal honestly: `plan.v2.md`'s whole-plan
+//!   is what lets a document show a refusal honestly: `plan.v3.md`'s whole-plan
 //!   sample exits 4 because every step is `MANUAL_REVIEW`, and under the old
 //!   assertion it could not have been checked at all.
 //!
@@ -61,7 +61,7 @@
 //! roster of fourteen. No marker form makes an abridged block byte-equal to an
 //! output. Closing them means either regenerating them at full fidelity from a
 //! small recording or adding a key-structure-only comparison, and that is its
-//! own change. What is covered is every block in `plan.v2.md` and
+//! own change. What is covered is every block in `plan.v3.md` and
 //! `doctor.v1.md` — the executor's document, which is where F-50's defects were.
 
 use std::path::{Path, PathBuf};
@@ -163,7 +163,7 @@ fn check_argv(args: &[String], path: &Path, line: usize) {
 /// `wiki/Getting-Started.md`), two prose plan blocks
 /// (`wiki/Homebrew-to-MacPorts-Migration.md`,
 /// `wiki/MacPorts-to-Homebrew-Migration.md`) and eleven JSON blocks under
-/// `docs/schemas/` (five of them `plan.v2.md`'s, three each `migrate.v2.md`'s and
+/// `docs/schemas/` (five of them `plan.v3.md`'s, three each `migrate.v3.md`'s and
 /// `doctor.v1.md`'s). The number is the current count
 /// and is meant to be raised when a sample is added — left at 2 while four new
 /// ones existed, a whole directory could drop out of scope silently, which is

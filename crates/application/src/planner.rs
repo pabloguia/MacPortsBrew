@@ -871,6 +871,7 @@ pub fn plan_outcome(
         index += 1;
         MigrationStep {
             primary: None,
+            write: None,
             index,
             kind,
             provider,
@@ -1183,6 +1184,7 @@ pub fn plan_outcome(
         risks,
         elevated_steps,
         policy_version: policy.version().to_string(),
+        purpose: macportsbrew_domain::PlanPurpose::Migrate,
         dry_run_only: !THIS_BUILD_DISPATCHES_MUTATIONS,
     };
     plan.check_ordering()

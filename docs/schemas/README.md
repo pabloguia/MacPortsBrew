@@ -8,12 +8,12 @@ a compatibility surface.**
 |---|---|---|
 | `macportsbrew analyze --json`, `status --json`, `list --json` | [`analysis.v1.md`](analysis.v1.md) | 1 |
 | `macportsbrew explain <pkg> --json` | [`explain.v1.md`](explain.v1.md) | 1 |
-| `macportsbrew plan <pkg> --to <provider> --json` | [`plan.v2.md`](plan.v2.md) (version 1, [superseded](plan.v1.md)) | 2 |
-| `macportsbrew migrate <pkg> --to <provider> [--yes] [--dry-run] --json` | [`migrate.v2.md`](migrate.v2.md) (version 1, [superseded](migrate.v1.md)) | 2 |
+| `macportsbrew plan <pkg> --to <provider> --json` | [`plan.v3.md`](plan.v3.md) (version 2, [superseded](plan.v2.md); version 1, [superseded](plan.v1.md)) | 3 |
+| `macportsbrew migrate <pkg> --to <provider> [--yes] [--dry-run] --json` | [`migrate.v3.md`](migrate.v3.md) (version 2, [superseded](migrate.v2.md); version 1, [superseded](migrate.v1.md)) | 3 |
 | `macportsbrew doctor --json` | [`doctor.v1.md`](doctor.v1.md) | 1 |
 | `macportsbrew history --json` | [`history-list.v1.md`](history-list.v1.md) | 1 |
 | `macportsbrew history show <id> --json` | [`history-show.v1.md`](history-show.v1.md) | 1 |
-| `macportsbrew restore --plan --run <id> --json` | [`restore.v2.md`](restore.v2.md) (version 1, [superseded](restore.v1.md)) | 2 |
+| `macportsbrew restore --plan --run <id> --json` | [`restore.v3.md`](restore.v3.md) (version 2, [superseded](restore.v2.md); version 1, [superseded](restore.v1.md)) | 3 |
 | `macportsbrew history acknowledge <id> [--yes] --json` | [`history-acknowledge.v1.md`](history-acknowledge.v1.md) | 1 |
 | `macportsbrew snapshot` (the file it writes) | [`snapshot.v1.md`](snapshot.v1.md) | 1 |
 | A mutating run's record in the state directory, `history/run-<id>.json` | [`history.v4.md`](history.v4.md) (version 3, [still read](history.v3.md); version 2, [still read](history.v2.md); version 1, [superseded](history.v1.md), was never written) | 4 |
@@ -28,8 +28,8 @@ a compatibility surface.**
 - adding a value to an enumeration whose consumers already handle an unknown
   value (`UNKNOWN` exists in most of them precisely so that they can).
 
-**Breaking** — requires bumping `schemaVersion`, adding a `*.v2.md` document
-beside the `v1` one, and an entry in
+**Breaking** — requires bumping `schemaVersion`, adding the next `*.vN.md`
+document beside the previous one, and an entry in
 [`../spec-evolution.md`](../spec-evolution.md) written in the same change:
 
 - removing or renaming a field;
@@ -37,8 +37,7 @@ beside the `v1` one, and an entry in
 - removing an enumeration value, or changing what an existing one means;
 - changing the shape of a tagged union, including its tag name.
 
-The `v1` document is not deleted when `v2` arrives. A consumer pinned to `v1`
-needs to be able to read what it agreed to.
+The previous document is not deleted when the next version arrives. A consumer pinned to the earlier version needs to be able to read what it agreed to.
 
 ## Conventions across all of them
 
@@ -79,7 +78,7 @@ Documented once, in
 | 1 | generic failure | `PACKAGE_NOT_FOUND`, `NOT_IMPLEMENTED_IN_THIS_PASS`, `IO`, `INTERNAL` |
 | 2 | usage error | `USAGE`, `NO_SCRIPT_ROUTE` (work order 16 part K-5: `migrate --yes --plan-digest` for an `ADVANCED_REMOVAL` plan, which only a person at a terminal can confirm; refused before any digest is compared, in every build, stdout empty) |
 | 3 | partial success | — (execution only; not reachable in this build) |
-| 4 | blocked by a safety check | `SAFETY_BLOCKED`, `PLAN_NOT_SHOWN` (the plan to run is not the one confirmed: under `migrate --yes --plan-digest`, a digest that is not the plan's, in every build; otherwise execution only, not reachable in this build), `SAFETY_UNVERIFIABLE`, `PROVIDER_LOCKS_NOT_DETERMINED` (whether a provider's own lock was held could not be determined under the run lock; DP-030 (b); execution only, not reachable in this build), `PROVIDER_PRESENCE_UNPROVEN` (reserved; no longer raised since DP-026), `RUN_INTERRUPTED` (a marker names a run never accounted for; raised only by a mutating run, not reachable in this build), `PRIMARY_NEEDS_SHIM` (work order 16 part F-3: only a shim could make the destination's executables win; the identifier the gate's `PRIMARY_NEEDS_SHIM` refusal stands for. The gate's report still exits 4 for every refusal; the identifier is reserved for the part that offers a consented shim) |
+| 4 | blocked by a safety check | `SAFETY_BLOCKED`, `PLAN_NOT_SHOWN` (the plan to run is not the one confirmed: under `migrate --yes --plan-digest`, a digest that is not the plan's, in every build; otherwise execution only, not reachable in this build), `SAFETY_UNVERIFIABLE`, `PROVIDER_LOCKS_NOT_DETERMINED` (whether a provider's own lock was held could not be determined under the run lock; DP-030 (b); execution only, not reachable in this build), `PROVIDER_PRESENCE_UNPROVEN` (reserved; no longer raised since DP-026), `RUN_INTERRUPTED` (a marker names a run never accounted for; raised only by a mutating run, not reachable in this build), `PRIMARY_NEEDS_SHIM` (work order 16 part F-3: only a shim could make the destination's executables win; the identifier the gate's `PRIMARY_NEEDS_SHIM` refusal stands for. The gate's report still exits 4 for every refusal; the identifier is reserved for the part that offers a consented shim), `SHIM_NAME_NOT_ADMITTED` (work order 16 part I-2: a shim name outside the admitted class; defined, and raised when a later slice plans a shim) |
 | 5 | provider unavailable or unhealthy | `PROVIDER_NOT_FOUND`, `PROVIDER_UNHEALTHY`, `PROVIDER_OUTPUT_CHANGED`, `PROVIDER_TIMEOUT`, `CAPABILITY_MISSING` |
 | 6 | user aborted | `USER_ABORTED` (a declined plan question, or a declined elevation question, which part E-3 wired and part J makes reachable; interactive only, not reachable in this build) |
 | 7 | lock held by another instance, or by a provider | `RUN_LOCK_HELD`, `PROVIDER_LOCK_HELD` (a provider's own lock was held under the run lock; DP-030 (b)) (execution only; neither reachable in this build) |

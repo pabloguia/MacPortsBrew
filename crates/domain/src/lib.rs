@@ -20,6 +20,7 @@ pub mod destination_check;
 pub mod destination_facts;
 pub mod error;
 pub mod executable;
+pub mod file_write;
 pub mod history;
 pub mod interrupted_run;
 pub mod machine;
@@ -32,6 +33,7 @@ pub mod provider;
 pub mod reason;
 pub mod recommendation;
 pub mod resolution;
+pub mod shim_name;
 pub mod snapshot;
 pub mod support;
 pub mod text;
@@ -57,6 +59,10 @@ pub use error::{DomainError, ErrorId};
 pub use executable::{
     command_v_checks, ExecutableList, ExecutableName, ListReason, NameRefusal, Placement,
     UnknownReason, MAX_EXECUTABLES, MAX_EXECUTABLE_NAME_BYTES,
+};
+pub use file_write::{
+    BlockOperation, FileWrite, PathBlockWrite, PlanPurpose, ShellFileState, ShimOperation,
+    ShimSlot, ShimWrite, WriteReverse,
 };
 pub use history::{
     is_run_id, CommandEnd, Direction, EnvironmentChange, HistoryView, MarkerState, MigrationKey,
@@ -86,6 +92,7 @@ pub use provider::{
 pub use reason::{Reason, ReasonId};
 pub use recommendation::{Outcome, Recommendation};
 pub use resolution::{path_index, ExecutableOwner, Resolution, ResolutionState};
+pub use shim_name::{DestinationComponent, ShimName, ShimNameRefusal};
 pub use snapshot::{
     is_build_flag, is_safe_captured_path, is_safe_configuration_key, is_safe_path,
     is_safe_provider_name, is_safe_provider_text, is_safe_provider_version,

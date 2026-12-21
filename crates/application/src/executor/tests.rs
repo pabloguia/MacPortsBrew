@@ -2318,6 +2318,7 @@ fn primary_run(decision: PrimaryDecision) -> PlannedRun {
                         package: plan.destination_package.clone().unwrap(),
                     }],
                     primary: None,
+                    write: None,
                     reason: macportsbrew_domain::Reason::new("reason.verify_resolution"),
                 },
             );
@@ -2737,6 +2738,7 @@ fn removal_guarded_by_a_resolution() -> PlannedRun {
                     package: plan.destination_package.clone().unwrap(),
                 }],
                 primary: None,
+                write: None,
                 reason: macportsbrew_domain::Reason::new("reason.verify_resolution"),
             },
         );
@@ -3509,9 +3511,11 @@ fn unchecked_shape(kind: StepKind) -> Disposition {
         StepKind::SnapshotBefore => Disposition::SnapshotTaken,
         StepKind::RecordHistory => Disposition::RecordPendingReadBack,
         StepKind::SetPrimary => Disposition::NothingToChange,
-        StepKind::AddDestination | StepKind::VerifyResolution | StepKind::ManualReview => {
-            Disposition::Performed { ends: Vec::new() }
-        }
+        StepKind::AddDestination
+        | StepKind::WriteShim
+        | StepKind::WritePathBlock
+        | StepKind::VerifyResolution
+        | StepKind::ManualReview => Disposition::Performed { ends: Vec::new() },
     }
 }
 

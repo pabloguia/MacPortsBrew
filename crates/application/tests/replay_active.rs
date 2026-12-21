@@ -54,6 +54,7 @@ fn plan(name: &str, semantic: SuccessSemantic) -> MigrationPlan {
         overrode: None,
         steps: vec![MigrationStep {
             primary: None,
+            write: None,
             index: 1,
             kind: StepKind::VerifyDestination,
             provider: Some(ProviderId::new("dst-provider")),
@@ -72,6 +73,7 @@ fn plan(name: &str, semantic: SuccessSemantic) -> MigrationPlan {
         risks: vec![],
         elevated_steps: vec![],
         policy_version: "0".into(),
+        purpose: macportsbrew_domain::PlanPurpose::Migrate,
         dry_run_only: true,
     }
 }
