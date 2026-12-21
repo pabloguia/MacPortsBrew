@@ -246,7 +246,18 @@ with the token."
   exit 0
 fi
 
-session="$(mpb_json_field "$input" "session_id")" || session=""
+# Same id the path guard will read. A missing id used to be written as
+# "unknown", which the guard never honours, so the arm looked successful and
+# the next write was refused. No id, or two ids that disagree, arms nothing.
+session=""
+if ! session="$(mpb_hook_session_id "$input")" || [ -z "$session" ]; then
+  mpb_context "UserPromptSubmit" \
+    "The guard-edit token opened a line, but this payload has no usable
+session id, so nothing was armed. The marker is bound to session_id, or to
+conversation_id when session_id is absent. A payload whose two ids differ
+arms nothing."
+  exit 0
+fi
 # An excerpt, not the message: enough to recognise which instruction armed the
 # guard, and not a copy of whatever else the human happened to be saying.
 excerpt="$(printf '%s' "$prompt" | tr '\n\r\t' '   ' | cut -c1-100)"
@@ -263,7 +274,7 @@ excerpt="$(printf '%s' "$prompt" | tr '\n\r\t' '   ' | cut -c1-100)"
 (
   umask 077
   {
-    printf '%s\n' "${session:-unknown}"
+    printf '%s\n' "$session"
     printf '%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     printf '%s\n' "$excerpt"
   } >"$marker"
