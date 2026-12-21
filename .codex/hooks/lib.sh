@@ -221,6 +221,26 @@ mpb_realpath() {
   return 1
 }
 
+# Session id shared by arm-guard-edit.sh and guard-protected-paths.sh.
+# Claude Code sends session_id. A Grok payload may send conversation_id
+# instead, or both. Prefer session_id when it is present. Fall back to
+# conversation_id only when session_id is absent. If both are present and
+# differ, fail: the writer and the reader must not bind different ids.
+# An empty result is not a session. Callers must not substitute "unknown".
+mpb_hook_session_id() {
+  local json="$1" session conversation
+  session="$(mpb_json_field "$json" "session_id")" || return 1
+  conversation="$(mpb_json_field "$json" "conversation_id")" || return 1
+  if [ -n "$session" ] && [ -n "$conversation" ] && [ "$session" != "$conversation" ]; then
+    return 1
+  fi
+  if [ -n "$session" ]; then
+    printf '%s' "$session"
+  else
+    printf '%s' "$conversation"
+  fi
+}
+
 # mpb_realpath_or_fail_closed <variable-name> <path>
 # Sets the named variable in the caller's shell; exits the caller with 2 when
 # the path cannot be canonicalised.
