@@ -852,6 +852,43 @@ REAL_PROJECT_DIR="$CLAUDE_PROJECT_DIR"
   assert "another session is not armed"       "$P" deny   "$(edit_session_input "$TARGET" S2)"
   assert "a payload with no session is not"   "$P" deny   "$(edit_input "$TARGET")"
 
+  # Grok may send conversation_id and omit session_id. The marker and the
+  # path guard have to bind the same id, or a line-start token arms a marker
+  # the next write cannot honour.
+  grok_prompt() {
+    if command -v python3 >/dev/null 2>&1; then
+      python3 -c 'import json,sys; print(json.dumps({"hook_event_name":"UserPromptSubmit","conversation_id":sys.argv[2],"cwd":".","prompt":sys.argv[1]}))' "$1" "$2"
+    else
+      jq -cn --arg p "$1" --arg s "$2" '{hook_event_name:"UserPromptSubmit",conversation_id:$s,cwd:".",prompt:$p}'
+    fi
+  }
+  grok_edit() {
+    printf '{"tool_name":"Edit","conversation_id":"%s","tool_input":{"file_path":"%s"}}' "$2" "$1"
+  }
+  assert "a conversation id arms when session id is absent" "$A" context \
+    "$(grok_prompt "$GUARD_TOKEN from a Grok message" C1)"
+  [ "$(sed -n '1p' "$MARK")" = "C1" ] && pass=$((pass + 1)) || failures+=("the marker records the conversation id")
+  assert "the path guard honours that conversation id" "$P" allow "$(grok_edit "$TARGET" C1)"
+  assert "another conversation id is not armed" "$P" deny "$(grok_edit "$TARGET" C2)"
+  assert "a token with neither id arms nothing" "$A" context \
+    "$(printf '{"hook_event_name":"UserPromptSubmit","cwd":".","prompt":"%s neither id"}' "$GUARD_TOKEN")"
+  [ ! -f "$MARK" ] && pass=$((pass + 1)) || failures+=("a token with no session id writes no marker")
+  assert "disagreeing ids arm nothing" "$A" context \
+    "$(printf '{"hook_event_name":"UserPromptSubmit","session_id":"S1","conversation_id":"C9","cwd":".","prompt":"%s disagree"}' "$GUARD_TOKEN")"
+  [ ! -f "$MARK" ] && pass=$((pass + 1)) || failures+=("disagreeing session and conversation ids write no marker")
+  # A leftover marker that says unknown must not open the layer, even if a
+  # caller presents the same string.
+  (
+    umask 077
+    printf 'unknown\n2026-12-20T00:00:00Z\nleftover\n' >"$MARK"
+  )
+  assert "a marker bound to unknown opens nothing" "$P" deny \
+    "$(printf '{"tool_name":"Edit","session_id":"unknown","tool_input":{"file_path":"%s"}}' "$TARGET")"
+  rm -f "$MARK"
+  # The cases above replace or delete the marker. The assertions that follow
+  # still expect the original session to be armed.
+  assert "re-arming the original session"     "$A" context "$(prompt_input "$GUARD_TOKEN please fix the gate")"
+
   # The marker and the log are refused even while armed: a session that could
   # edit them could authorise itself and then rewrite the account of it.
   assert "the marker itself is never writable" "$P" deny  "$(edit_session_input "$MARK" S1)"

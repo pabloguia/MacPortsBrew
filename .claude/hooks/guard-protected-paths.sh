@@ -52,9 +52,15 @@ if [ "${MPB_ALLOW_GUARD_EDIT:-0}" = "1" ]; then
   ARMED_BY="the MPB_ALLOW_GUARD_EDIT=1 environment variable"
 elif [ -f "$MARKER" ] && [ ! -L "$MARKER" ]; then
   SESSION=""
-  mpb_field_or_fail_closed SESSION "$INPUT" "session_id"
+  # Same resolution as arm-guard-edit.sh: session_id, else conversation_id.
+  # A missing id, or two ids that disagree, leaves the marker unhonoured.
+  if SESSION="$(mpb_hook_session_id "$INPUT")"; then
+    :
+  else
+    SESSION=""
+  fi
   MARKER_SESSION="$(sed -n '1p' "$MARKER")"
-  if [ -n "$SESSION" ] && [ "$MARKER_SESSION" = "$SESSION" ]; then
+  if [ -n "$SESSION" ] && [ "$MARKER_SESSION" = "$SESSION" ] && [ "$MARKER_SESSION" != "unknown" ]; then
     ARMED_BY="a prompt in this session at $(sed -n '2p' "$MARKER") reading: $(sed -n '3p' "$MARKER")"
   fi
 fi

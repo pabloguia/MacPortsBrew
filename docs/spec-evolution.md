@@ -5998,6 +5998,18 @@ the next read path (security-reviewer, end of pass 06). **`--cask` is absent on 
   enforcement layer's escape is now detective rather than preventive on one of
   its two routes, and `11-agentic-sdlc.md`'s disclosure requirement carries
   correspondingly more weight.
+- **2026-12-20: the marker is bound to the id the harness actually sends.**
+  The arm hook used to write `session_id`, or the literal `unknown` when that
+  field was missing. The path guard honours a marker only when its own
+  `session_id` is non-empty and equal to the marker, so `unknown` never opened
+  the layer, and a payload that carried only `conversation_id` armed nothing
+  the next write could use. Both hooks now resolve the id the same way:
+  `session_id` when it is present, otherwise `conversation_id`. If both are
+  present and differ, or neither is present, nothing is armed and no marker
+  is written. `unknown` is never written, and a leftover marker whose first
+  line is `unknown` opens nothing. The line-start token rule, the relay
+  envelope refusals, and the rule that the next message without the token
+  disarms are unchanged. A session still must not write the marker itself.
 
 ## SE-082 — The enforcement layer is a property of the harness, not of the checkout
 
