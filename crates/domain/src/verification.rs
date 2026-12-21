@@ -240,6 +240,8 @@ pub fn expectation_for(
         StepKind::SnapshotBefore
         | StepKind::AddDestination
         | StepKind::SetPrimary
+        | StepKind::WriteShim
+        | StepKind::WritePathBlock
         | StepKind::VerifyResolution
         | StepKind::RemoveSource
         | StepKind::CleanupReview
@@ -251,7 +253,6 @@ pub fn expectation_for(
     }
     match cmd.target {
         CommandTarget::Provider => {}
-        CommandTarget::Tool => return Err(ExpectationError::NotAProviderCommand),
     }
     if !step
         .verification

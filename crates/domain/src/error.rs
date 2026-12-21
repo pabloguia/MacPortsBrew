@@ -125,6 +125,9 @@ pub enum ErrorId {
     /// refusal a later part answers with a consented shim from the others.
     /// Exit 4, "blocked by a safety check".
     PrimaryNeedsShim,
+    /// A layer-4 shim name is outside the admitted class (work order 16 part I,
+    /// D5). Exit 4: the name is refused before anything is planned or written.
+    ShimNameNotAdmitted,
     /// The person declined a question that had to be answered before anything
     /// ran: the plan, and once consent is wired (work order 16 part E-3) an
     /// elevated step (`06-cli-and-ux.md`: exit 6).
@@ -172,7 +175,8 @@ impl ErrorId {
             | ErrorId::RunInterrupted
             | ErrorId::ProviderLocksNotDetermined
             | ErrorId::PlanNotShown
-            | ErrorId::PrimaryNeedsShim => 4,
+            | ErrorId::PrimaryNeedsShim
+            | ErrorId::ShimNameNotAdmitted => 4,
             ErrorId::UserAborted => 6,
             ErrorId::RunLockHeld | ErrorId::ProviderLockHeld => 7,
             ErrorId::ProviderNotFound
@@ -217,6 +221,7 @@ impl ErrorId {
             ErrorId::PlanNotShown => "error.plan_not_shown",
             ErrorId::NoScriptRoute => "error.no_script_route",
             ErrorId::PrimaryNeedsShim => "error.primary_needs_shim",
+            ErrorId::ShimNameNotAdmitted => "error.shim_name_not_admitted",
             ErrorId::UserAborted => "error.user_aborted",
             ErrorId::SafetyUnverifiable => "error.safety_unverifiable",
             ErrorId::ProviderPresenceUnproven => "error.provider_presence_unproven",
@@ -250,6 +255,7 @@ impl ErrorId {
             ErrorId::PlanNotShown,
             ErrorId::NoScriptRoute,
             ErrorId::PrimaryNeedsShim,
+            ErrorId::ShimNameNotAdmitted,
             ErrorId::UserAborted,
             ErrorId::SafetyUnverifiable,
             ErrorId::ProviderPresenceUnproven,
@@ -332,6 +338,7 @@ mod tests {
         assert_eq!(ErrorId::UserAborted.exit_code(), 6);
         // A primary only a shim could set is a safety stop (F.md Design §4).
         assert_eq!(ErrorId::PrimaryNeedsShim.exit_code(), 4);
+        assert_eq!(ErrorId::ShimNameNotAdmitted.exit_code(), 4);
         assert_eq!(ErrorId::Internal.exit_code(), 1);
     }
 
@@ -365,7 +372,7 @@ mod tests {
 
     /// Update this **and** `all()` when adding an identifier. The exhaustive
     /// matches above will already have refused to compile.
-    const NUMBER_OF_ERROR_IDS: usize = 27;
+    const NUMBER_OF_ERROR_IDS: usize = 28;
 
     #[test]
     fn every_id_has_a_distinct_message() {
