@@ -1210,9 +1210,9 @@ The same checksums-file paragraph as A2: each listed artifact is a subject; the 
 
 Options, as printed on that page:
 
-> `-R`, `--repo <string>`: Repository name in the format /
+> `-R`, `--repo <string>`: Repository name in the format `<owner>/<repo>`
 
-> `--signer-workflow <string>`: Enforce that the workflow that signed the attestation matches the provided value ([host/] / / / /)
+> `--signer-workflow <string>`: Enforce that the workflow that signed the attestation matches the provided value `([host/]<owner>/<repo>/<path>/<to>/<workflow>)`
 
 > `--source-ref <string>`: Enforce that the git ref associated with the source repository matches the provided value
 

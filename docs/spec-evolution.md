@@ -2563,10 +2563,11 @@ change is made. Silent deviation remains the one unrecoverable error.
   `gh attestation verify --repo`, `--signer-workflow` and `--source-ref`,
   all read 2026-12-21. The MUST in `08-distribution-and-project.md` is
   unchanged. The same addendum records that GitHub's documentation and the
-  current GitHub CLI release notes do not name a minimum macOS for `gh`,
-  and that Apple's Perl sources for macOS 10.12 through 10.12.6 ship a
-  `shasum` that does not implement `--ignore-missing`. Those two findings
-  change what the README may claim; they do not change a specification MUST.
+  current GitHub CLI release notes, read 2026-12-21, do not name a minimum
+  macOS for `gh`, and that Apple's Perl sources for macOS 10.12 through
+  10.12.6, read 2026-12-21, ship a `shasum` that does not implement
+  `--ignore-missing`. Those two findings change what the README may claim;
+  they do not change a specification MUST.
 - Evidence: `docs/research/R-9-gatekeeper-and-distribution.md`, observations
   O-3, O-5, O-6, O-7 and O-11 on this machine, and citations C-1, C-2, C-5,
   C-6, C-7 and C-8, all 2026-09-02. Cite Gatekeeper as

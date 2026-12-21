@@ -438,15 +438,19 @@ Answers:
 - **Packaging.** Extract with documented `pkgutil --expand` plus `tar`. Use
   `-fs HFS+` for the x86_64 `.dmg`. GitHub's keychain recipe puts passwords in
   argv, against ADR-0005.
-- **Attestation inputs and verify flags (2026-12-21).** The pinned
-  `actions/attest-build-provenance` v4.2.2 `action.yml` accepts exactly one of
-  `subject-path`, `subject-digest` or `subject-checksums`. `subject-checksums`
-  is a path to a checksums file in `shasum` format. `gh attestation verify`
-  requires `--owner` or `--repo`; `--signer-workflow` and `--source-ref` are
-  documented flags. Sources and the read date are in the R-19 addendum.
+- **Attestation inputs and verify flags (2026-12-21).** Read 2026-12-21:
+  GitHub Docs, the pinned `actions/attest-build-provenance` v4.2.2
+  `action.yml` and README, the `actions/attest` v4.2.1 README, and the
+  GitHub CLI manual for `gh attestation verify`. The pinned `action.yml`
+  accepts exactly one of `subject-path`, `subject-digest` or
+  `subject-checksums`. `subject-checksums` is a path to a checksums file in
+  `shasum` format. `gh attestation verify` requires `--owner` or `--repo`;
+  `--signer-workflow` and `--source-ref` are documented flags. The URLs are
+  in the R-19 addendum.
 - **macOS 10.12 `shasum` (2026-12-21).** Apple's Perl sources for 10.12
-  through 10.12.6 ship Digest::SHA `shasum` 5.84 (default Perl 5.18) and 5.71
-  (alternate Perl 5.16). Neither implements `--ignore-missing`.
+  through 10.12.6, read 2026-12-21, ship Digest::SHA `shasum` 5.84 (default
+  Perl 5.18) and 5.71 (alternate Perl 5.16). Neither implements
+  `--ignore-missing`.
 
 Left open:
 - R-11 Q5 (offline, quarantined, unstapled CLI).
