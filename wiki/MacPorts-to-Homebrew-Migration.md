@@ -13,8 +13,8 @@ documentation bug worth reporting.
 ## Before you start: running a plan is for a later release
 
 **This build plans. It does not migrate.** `macportsbrew plan` prints the
-ordered steps, the commands that would run, the risks, and where a human would
-have to decide — and then stops. `macportsbrew migrate` does the same, and
+ordered steps, the command where a step names one, the risks, and where a
+human would have to decide — and then stops. `macportsbrew migrate` does the same, and
 with `--yes` reaches a refusal gate that refuses every plan version 0.1.0
 produces; nothing here asks for a password, and nothing on your machine changes.
 
@@ -89,7 +89,7 @@ macportsbrew --from-snapshot fixtures/snapshots/both-providers-intel-macos26-liv
 <!-- sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json migrate htop --to homebrew -->
 ```
 Plan: move htop from macports to homebrew
-  This version changes nothing on your machine. These steps are what a migration would do; if you carry them out yourself, run each command in order, check its verification before going on, and keep the source until you are sure. You run them at your own risk.
+  This version changes nothing on your machine. These steps are what a migration would do; if you carry them out yourself, take each step in order, run the command where a step names one, check its verification before going on, and keep the source until you are sure. You run them at your own risk.
   This plan goes against the recommendation (Keep both, homebrew first).
 
 Steps, in order
@@ -188,7 +188,8 @@ Identical to the other direction, because it is the same planner:
    2026-11-04). Linkage reads load commands and `#!` lines: it does not see `dlopen`,
    static links, a binary outside the file list or a script body's own lookups, and it
    cannot prove what dyld loads.
-4. **Set primary** — see [Primary Provider](Primary-Provider.md).
+4. **Set primary** — decide which copy actually runs. This build proposes no
+   command for that step. See [Primary Provider](Primary-Provider.md).
 5. **Write the shim and the PATH block** — only when a consented layer-4 shim
    is planned. This build plans none.
 6. **Verify resolution.**
@@ -197,7 +198,7 @@ Identical to the other direction, because it is the same planner:
    cleanup review.
 8. **Verify removal.**
 9. **Cleanup review.**
-10. **Record history** — designed; 0.1.0 keeps no history.
+10. **Record history** — a later executing release writes the record. 0.1.0 executes nothing, so it records no run. `history` reads this machine's store and answers "No runs are recorded" (exit 0).
 
 **Nothing is removed from MacPorts until the Homebrew package is installed and
 verified** (a test enforces that ordering), and because of that ordering a

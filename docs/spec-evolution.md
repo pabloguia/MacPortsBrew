@@ -2213,7 +2213,8 @@ change is made. Silent deviation remains the one unrecoverable error.
   parses, `u64::MAX` fits; twelve malformed values are refused) and
   `tests/version.rs`; a build with `MPB_BUILD_NUMBER=007` was seen to stop, and
   removing the leading-zero rule fails the test. The release script and workflow
-  are staged, not yet in the repository, so nothing passes it yet (owed).
+  are in the repository and do not pass `MPB_BUILD_NUMBER` yet (DP-044; the
+  files are guarded).
 
 ## SE-020 — Foundation pass forbidden from shipping any mutating code path
 - Status: accepted
