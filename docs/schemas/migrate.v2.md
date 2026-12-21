@@ -1,5 +1,7 @@
 # `migrate` schema, version 2
 
+**Superseded on 2026-12-19 by [`migrate.v3.md`](migrate.v3.md)** (work order 16 part I-2). Kept as written for a document an earlier development build printed; no build writes this version any more, and nothing was released under it.
+
 **What changed from version 1 (2026-11-04, work order 16 part H-1).** A new outcome, `COMPLETED_WITH_UNCHECKED`; `unchecked` on `PARTIAL_SUCCESS`; the dispositions `VERIFIED_WITH_UNCHECKED` and `SOURCE_KEPT_UNCHECKED`; the halt `DESTINATION_CHECK_FAILED`. `RunOutcome` has no `UNKNOWN`, so these are not additive. The `plan` it carries is `plan.v2`. Part H-2 adds `checkBases`.
 
 Emitted by `macportsbrew migrate <package> --to <provider> [--remove-source]
@@ -263,7 +265,7 @@ told apart by its message.
 
 Nothing to move, under `--yes`:
 
-<!-- sample: --replay fixtures/recordings/both-providers-arm64-macos15.json --json migrate nginx --to macports --yes --today 2026-09-02 -->
+<!-- superseded sample: --replay fixtures/recordings/both-providers-arm64-macos15.json --json migrate nginx --to macports --yes --today 2026-09-02 -->
 ```json
 {
   "schemaVersion": 2,
@@ -283,7 +285,7 @@ Nothing to move, under `--yes`:
 `--dry-run` wins over `--yes` (rendered from the committed live capture, the
 input a plan with commands comes from; see below):
 
-<!-- sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json migrate htop --to macports --yes --dry-run --today 2026-09-02 at=/mode -->
+<!-- superseded sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json migrate htop --to macports --yes --dry-run --today 2026-09-02 at=/mode -->
 ```json
 "RENDER"
 ```
@@ -298,7 +300,7 @@ refuses each such step by name; nothing runs and there are no step records. The
 refusals a plan with commands draws — `MUTATION_NOT_IN_THIS_BUILD`, and `PROVIDER_CONFIGURATION` wherever a
 provider's own configuration is unknown — are listed above.
 
-<!-- sample: --replay fixtures/recordings/both-providers-arm64-macos15.json --json migrate jupyterlab --to macports --yes --today 2026-09-02 at=/execution exit=4 -->
+<!-- superseded sample: --replay fixtures/recordings/both-providers-arm64-macos15.json --json migrate jupyterlab --to macports --yes --today 2026-09-02 at=/execution exit=4 -->
 ```json
 {
   "outcome": {

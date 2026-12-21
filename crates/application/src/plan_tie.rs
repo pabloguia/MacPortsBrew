@@ -590,6 +590,7 @@ mod tests {
             risks: vec![],
             elevated_steps: vec![],
             policy_version: "0".into(),
+            purpose: macportsbrew_domain::PlanPurpose::Migrate,
             dry_run_only: true,
         }
     }

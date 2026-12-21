@@ -389,30 +389,8 @@ fn every_argv_injection_form_is_refused_through_the_plan_path() {
 }
 
 #[test]
-fn a_tool_command_is_not_a_provider_read() {
-    let runner = ReplayRunner::new(recording());
-    for id in registry::known_provider_ids() {
-        let site = site(&runner, &id, None);
-        // As the planner writes `SET_PRIMARY`, and forged to carry this
-        // provider's real program and a real read: the target alone decides.
-        let as_written = PlanCommand {
-            target: CommandTarget::Tool,
-            program: "macportsbrew".to_string(),
-            argv: vec!["primary".into(), "htop".into(), id.as_str().to_string()],
-            ..read_command(&id, site.prefix())
-        };
-        let dressed_as_a_read = PlanCommand {
-            target: CommandTarget::Tool,
-            ..read_command(&id, site.prefix())
-        };
-        for command in [as_written, dressed_as_a_read] {
-            assert_eq!(
-                plan_read_spec(&site, &command),
-                Err(PlanReadRefusal::NotAProviderCommand),
-                "{id:?}"
-            );
-        }
-    }
+fn a_tool_target_does_not_load() {
+    assert!(serde_json::from_str::<CommandTarget>(r#"{"target":"TOOL"}"#).is_err());
 }
 
 #[test]

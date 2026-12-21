@@ -234,8 +234,8 @@ fn migrate_dry_run_renders_every_command_including_elevated_ones() {
     );
     assert_eq!(json.status.code(), Some(0), "{}", stderr(&json));
     let doc = document(&json);
-    // `migrate.v2` (work order 16 part H).
-    assert_eq!(doc["schemaVersion"], 2);
+    // `migrate.v3` (work order 16 part I-2).
+    assert_eq!(doc["schemaVersion"], 3);
     assert_eq!(doc["mode"], "RENDER");
     assert!(doc.get("execution").is_none(), "a render runs nothing");
     let human = from_snapshot_with(

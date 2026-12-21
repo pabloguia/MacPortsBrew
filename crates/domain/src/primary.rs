@@ -122,6 +122,15 @@ pub enum PrimaryDecision {
     /// set. Carried on a command-less `SET_PRIMARY`, with no
     /// `VERIFY_RESOLUTION` (SG2-N2).
     NoExecutables,
+    /// A shim is planned for each of these executables (part I, D1). Disjoint
+    /// from [`Self::Refused`]: a planned shim is not a refusal.
+    ShimPlanned {
+        /// The executables a shim is planned for.
+        executables: BTreeSet<ExecutableName>,
+        /// The home-redacted `PATH` the decision used.
+        #[serde(rename = "pathUsed")]
+        path_used: Vec<String>,
+    },
     /// Not planned. `executables` is the source's whole list and `reasons`
     /// every one of them that is refused, with why; `package` is set instead
     /// when no list could be read or the mapping is not 1→1, and then both are
@@ -152,9 +161,9 @@ impl PrimaryDecision {
     #[must_use]
     pub fn executables(&self) -> BTreeSet<ExecutableName> {
         match self {
-            Self::NothingToChange { executables, .. } | Self::Refused { executables, .. } => {
-                executables.clone()
-            }
+            Self::NothingToChange { executables, .. }
+            | Self::Refused { executables, .. }
+            | Self::ShimPlanned { executables, .. } => executables.clone(),
             Self::NoExecutables | Self::Unknown => BTreeSet::new(),
         }
     }
@@ -177,7 +186,10 @@ impl PrimaryDecision {
                 .filter(|(_, r)| **r == PrimaryReason::PrimaryNeedsShim)
                 .map(|(e, _)| e.clone())
                 .collect(),
-            Self::NothingToChange { .. } | Self::NoExecutables | Self::Unknown => BTreeSet::new(),
+            Self::NothingToChange { .. }
+            | Self::NoExecutables
+            | Self::ShimPlanned { .. }
+            | Self::Unknown => BTreeSet::new(),
         }
     }
 }
@@ -228,6 +240,22 @@ mod tests {
     }
 
     #[test]
+    fn shim_planned_is_disjoint_from_refused() {
+        let planned = PrimaryDecision::ShimPlanned {
+            executables: [name("git")].into_iter().collect(),
+            path_used: vec!["/usr/bin".into()],
+        };
+        let text = serde_json::to_string(&planned).unwrap();
+        assert!(text.contains("SHIM_PLANNED"), "{text}");
+        assert!(!text.contains("REFUSED"), "{text}");
+        assert_eq!(
+            serde_json::from_str::<PrimaryDecision>(&text).unwrap(),
+            planned
+        );
+        assert!(planned.needing_a_shim().is_empty());
+    }
+
+    #[test]
     fn every_reason_spells_as_it_serialises() {
         for reason in PrimaryReason::all() {
             assert_eq!(
@@ -247,6 +275,11 @@ mod tests {
         .completes_without_dispatch());
         assert!(PrimaryDecision::NoExecutables.completes_without_dispatch());
         assert!(!PrimaryDecision::Unknown.completes_without_dispatch());
+        assert!(!PrimaryDecision::ShimPlanned {
+            executables: [name("git")].into_iter().collect(),
+            path_used: vec![]
+        }
+        .completes_without_dispatch());
         assert!(!PrimaryDecision::Refused {
             executables: BTreeSet::new(),
             reasons: BTreeMap::new(),

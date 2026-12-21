@@ -875,6 +875,7 @@ fn invariant_12_setting_a_primary_never_reorders_path() {
             .expect("one decision");
         let used = match decision {
             PrimaryDecision::NothingToChange { path_used, .. }
+            | PrimaryDecision::ShimPlanned { path_used, .. }
             | PrimaryDecision::Refused { path_used, .. } => path_used,
             other => panic!("toward {to}: {other:?}"),
         };
