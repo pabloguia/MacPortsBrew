@@ -61,7 +61,8 @@ plans. It executes nothing, elevates nothing, writes nothing into either
 provider's prefix, and makes no network calls of its own (Homebrew, which it
 asks to read, may fetch its package catalogue; see the FAQ).
 
-`plan` prints exactly what would happen and stops, and so does `migrate`;
+`plan` prints the steps a migration would take, with the command where a step
+names one, and stops, and so does `migrate`;
 `migrate --yes` reaches a refusal gate that refuses every plan this build
 produces, and exits 4. Running a plan is for a later release. Until then, a
 plan is something you can follow by hand, at your own risk; every page here

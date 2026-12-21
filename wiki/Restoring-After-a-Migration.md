@@ -62,9 +62,10 @@ again. Calling that "undo" would promise a reversal, and the name is the first
 place a false promise gets made.
 
 That it is an ordinary plan is the point, not a limitation. `restore --plan`
-produces ordered steps, every command with its full argv, the risks, the
-elevation, and a human review before anything happens. There is no separate
-"rollback engine" with its own semantics to learn and its own bugs to find.
+produces ordered steps, the command where a step names one with its full argv,
+the risks, the elevation, and a human review before anything happens. There is
+no separate "rollback engine" with its own semantics to learn and its own bugs
+to find.
 
 `restore --snapshot <file>` would do the same against a snapshot file
 rather than a recorded run. It is not built: it exits with "not implemented"
@@ -78,8 +79,10 @@ record is not confirmed). It removes the package the run added only if the
 record shows the add finished with exit status 0 **and** the snapshot shows the
 destination did not already hold it; otherwise it keeps it. If the machine is
 already as the run found it, it says there is nothing to restore (exit 0).
-Without `--plan`, `restore --run <id>` puts the plan to the execution gate,
-which refuses it in this build (exit 4); nothing runs either way.
+Without `--plan`, `restore --run <id>` looks the id up first. An unrecorded id
+answers `RUN_NOT_FOUND` (exit 8). A recorded run's plan would be put to the
+execution gate, which refuses it in this build (exit 4). 0.1.0 records no run,
+so no user of this build meets that refusal; nothing runs either way.
 
 **A plan can stop for a person.** The mapping between the two providers' names
 needs evidence, as it does for any migration. When the run removed the package

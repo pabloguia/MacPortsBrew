@@ -30,12 +30,13 @@ describes the ones a user sees. (DP-045, ruled
 
 ### Changed after the release candidate
 
+- **The 0.1.0 user account, `--help` and the wiki were corrected to match this build.** `plan` and `migrate` keep the source unless `--remove-source` is given; `--retain-source` is accepted and ignored. A plan lists its steps in order; a command appears only where a step names one, and setting the primary is a decision with no command in this build. `history` reads this machine's record and, because 0.1.0 records no run, answers that none are recorded. `restore --run` without `--plan` answers `RUN_NOT_FOUND` (exit 8) for an unrecorded id; the execution gate's refusal (exit 4) applies only after a recorded run is found, which no 0.1.0 user has. The release workflow and `scripts/build-release.sh` are in the repository; a release `--version` still has four lines because the release path does not set `MPB_BUILD_NUMBER`.
 - **Removal stays opt-in by construction** (work order 16 part K-8, SE-114). A check on every test run now holds that a `plan` or `migrate` plan keeps the source unless `--remove-source` is given and that a removal command is handed over only with the witness minted for it. Nothing a person sees changes, and this build still dispatches nothing.
 - **A plan that would build from source says what that costs** (work order 16 part K-7, SE-109, SE-114). When the destination has no ready-built package for this machine, the plan names why and that the build needs the Command Line Tools or Xcode, which it cannot check against this macOS or for an accepted licence; when it cannot tell, it says so rather than promising a build. Neither stops the plan. `doctor`'s developer-tools finding now says a developer directory is selected (which may be Xcode) rather than that the Command Line Tools are installed, and an `xcode-select` that timed out or was killed is reported as not known rather than missing.
 - **A removal is handed over only with a witness for that very command** (work order 16 part K-6, SE-114). Before each `REMOVE_SOURCE` command the destination is read again and must still certify, and the source provider's installed packages are read again: if anything now depends on the package being removed, or the read fails, the removal is not run and the run ends partly done with the source kept (`DEPENDENTS_APPEARED`, `DEPENDENTS_UNREADABLE`). Only then are the run lock, the source's configuration and the providers' own locks checked, and the command goes out with a witness that every one of those checks held for it; a removal without one is refused (`REMOVAL_NOT_CLEARED`). The three reasons are additive values of `migrate.v2`'s `PRECONDITION_FAILED`. Nothing runs yet: the gate still refuses every plan.
 - **Removing the source asks for it in its own words, and a script needs its own digest for it** (work order 16 part K-5, SE-114). Once the execution gate passes a plan (it passes none in this build), `migrate --yes --remove-source` at a terminal will ask first for `run plan <code>`, then list each removal step and ask for `remove source <code>`; a removal outside the default view, of a package recorded as a dependency or with no record of intent, or from a plan that does not record those fields, then says why and asks for `confirm advanced removal <code>`; declining any of them exits 6. Every code is fresh for its question, and the phrases are always in English. For a script, `migrate` prints `removalDigest` beside `planDigest` for a default-view removal of a package you asked for, and `--yes --plan-digest` then also needs `--removal-digest` with that value: without it, or with another, the run is refused (`PLAN_NOT_SHOWN`, exit 4), so a script that pipes `.planDigest` back can never remove anything. `--removal-digest` needs `--yes`, `--plan-digest` and `--remove-source` (exit 2 otherwise). Any other removal has no script route: `--plan-digest` for it is refused with the new identifier `NO_SCRIPT_ROUTE` (exit 2), whatever digest is given, with stdout empty, and `migrate` does not suggest passing its digest back. `plan.v2`, `migrate.v2` and `restore.v2` write the plan's level as `confirmation` (`PLAN`, `REMOVAL` or `ADVANCED_REMOVAL`), and `migrate.v2` gains `removalDigest`; both are additive, and no schema version moves. Nothing runs yet: the gate still refuses every plan.
 - **A plan records the source row's ownership, and a removal is confirmed at its own level** (work order 16 part K-4, SE-114). `plan.v2` gains `sourceOwnership` (`TOP_LEVEL`, `DEPENDENCY`, `ORPHAN` or `UNKNOWN`), written by every plan and digested with it, so plan digests printed by earlier builds no longer match. A plan now derives one of three confirmation levels (named here as the code names them; documents carry them since K-5): `PLAN` when it keeps the source, `REMOVAL` for a removal of a default-view row the provider records as asked for, and `ADVANCED_REMOVAL` for any other removal. The run loop refuses a plan confirmed below its own level with `PLAN_NOT_SHOWN` (exit 4), before it probes or locks anything; the questions that raise the level reached the command line in K-5. `migrate.v2`'s `gateRefusals` may name two new refusals, `RETENTION_DISAGREES_WITH_STEPS` and `ENTRY_DISAGREES_WITH_OWNERSHIP`, raised only when something would run; no plan this build makes reaches either.
-- **A migration keeps the source unless you ask for its removal** (DP-048 (c), work order 16 part K-3, SE-114). `plan` and `migrate` take `--remove-source`; without it the plan installs and verifies the destination, sets the primary and records the run, and both copies stay installed, which the plan says along with how to ask for the removal. `--retain-source` is accepted and ignored, with a notice on stderr, and is deprecated; given with `--remove-source` it is a usage error (exit 2). `retainSource` in `plan.v2` and `history.v4` keeps its meaning and is now `true` unless `--remove-source` was given; no schema version moves. Dependents of the source block only a plan that removes it, and a default live `migrate` now consults history, so a re-run is recognised as done.
+- **A migration keeps the source unless you ask for its removal** (DP-048 (c), work order 16 part K-3, SE-114). `plan` and `migrate` take `--remove-source`; without it the plan lists installing and verifying the destination, deciding the primary (a decision with no command in this build) and recording the run (this build records none), and both copies stay installed, which the plan says along with how to ask for the removal. `--retain-source` is accepted and ignored, with a notice on stderr, and is deprecated; given with `--remove-source` it is a usage error (exit 2). `retainSource` in `plan.v2` and `history.v4` keeps its meaning and is now `true` unless `--remove-source` was given; no schema version moves. Dependents of the source block only a plan that removes it, and a default live `migrate` now consults history, so a re-run is recognised as done.
 - This build observes the curated probe (`THIS_BUILD_OBSERVES_LIVENESS_PROBE`, true since work order 16 part H-5), so all four destination checks are observed. The one route to a probe answers not observed, and starts nothing, whenever that is false (part H-4); now it is open, and only the mutating loop calls it, which this build never enters, since it dispatches no mutations and its gate refuses every plan. Nothing in this build runs a probe.
 - The checks on a destination now answer holds, fails or unchecked (work order 16 part H-1, DP-051). A check that fails stops the run; one that cannot be told keeps the source and the run ends `COMPLETED_WITH_UNCHECKED`, exit 3, recorded as `PARTIAL` or `NO_CHANGE` and never as success. The reads for integrity, ownership and linkage exist (part H-2), including a Mach-O reader in-process, and `checkBases`, on the receipt and in history, says what a check that held rests on; no plan is run yet, since the gate refuses every plan, and no probe runs (the route is built and observed, and reached from the mutating loop alone, above). New unchecked causes and failures are in `migrate.v2`; `data/policy/liveness-probes.toml` holds eleven observed probe rows (twelve until H-4, which removed the Homebrew `pkgconf`/`pkg-config` row because that row's deployed form, `argv[0]` `pkg-config`, was not qualified), in the policy version and out of the staleness date, and `data/policy/dyld-fallbacks.toml` holds where dyld looks next. Breaking, so new versions: [`plan.v2`](docs/schemas/plan.v2.md) (`LIVENESS_PROBE`'s `flag` is now `argv`, and `LIVENESS_PROBE_SKIPPED` is new), [`migrate.v2`](docs/schemas/migrate.v2.md), [`restore.v2`](docs/schemas/restore.v2.md), [`history.v4`](docs/schemas/history.v4.md).
 
@@ -260,7 +261,9 @@ provider is exposed to the other, an interrupted-run marker, and dated support
 facts), `snapshot` (with package names, it also records each package's
 executables and where each resolves on `PATH`), and `history`, `history show`, `history acknowledge`
 and `restore --plan --run`, which only read, or change nothing, on a machine that
-has recorded no run. Every command has a
+has recorded no run. `plan` and `migrate` keep the source unless
+`--remove-source` is given; `--retain-source` is accepted and ignored, and is
+deprecated. Every command has a
 versioned `--json` form. `doctor --report` writes a diagnostic file for issue
 reports, without your user name or home folder path. `PATH` entries a finding
 mentions appear with your home folder shown as `~`; other environment variables
@@ -287,9 +290,11 @@ answers `RUN_NOT_FOUND` (exit 8) the same way; the execution gate's refusal
 version produces (exit 4). `migrate` prints the plan's digest, and
 `migrate --yes --plan-digest <digest>` puts the plan to the gate only if it is
 still the one that digest names; a plan that changed is refused with exit 4 and
-nothing on stdout. A plan lists the commands a migration would run, in
-order, with how to check each one, so you can carry it out yourself at your own
-risk — take `macportsbrew snapshot --out before.json` first. It never asks for
+nothing on stdout. A plan lists the steps a migration would take, in
+order, with the command where a step names one and how to check each one, so
+you can carry it out yourself at your own risk — take `macportsbrew snapshot
+--out before.json` first. Setting which copy of a tool is primary is recorded
+as a decision; this build proposes no command for that step. It never asks for
 an administrator password and makes no network calls of its own (a Homebrew
 read on an empty cache downloads Homebrew's catalogue). It refuses to run as
 root. Every command a plan shows is quoted so it can be pasted into a shell as
@@ -309,8 +314,9 @@ found, which does not mean no equivalent exists. Searching the other provider's
 full catalogue is planned for a later release.
 
 **Machines:** macOS 10.12 or later on Intel and 11.0 or later on Apple
-Silicon. macOS 15 and 26 are covered by the CI configuration; 10.12–14 are
-best-effort — built for and checked to declare that minimum, not exercised.
+Silicon. macOS 15 and 26 are covered by the CI configuration; 10.12–10.15 and
+11–14 are best-effort — built for and checked to declare that minimum, not
+exercised.
 See [`docs/support-matrix.md`](docs/support-matrix.md).
 
 **Languages:** English, and Brazilian Portuguese (`--language pt-BR`, or
@@ -391,7 +397,9 @@ what it may run.
   positive decimal integer (the CI run's sequential number, never repeated; it is
   not part of the semantic version). A malformed value stops the build at compile
   time. A developer build prints the four lines as before. The release workflow
-  and script are not in the repository yet (staged for the owner), so nothing sets it yet.
+  and `scripts/build-release.sh` are in the repository. They do not set
+  `MPB_BUILD_NUMBER`, so a release `--version` still prints the four lines;
+  `--release-input` requires the version, policy, target and commit lines.
 
 **Changed**
 
