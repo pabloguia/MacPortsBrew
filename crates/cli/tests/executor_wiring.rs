@@ -3350,7 +3350,7 @@ fn invariant_17_the_tie_behaves_alike_in_both_directions() {
 /// edit — and with it a check that the digest covers it.
 fn every_field_edited(plan: &MigrationPlan) -> Vec<(&'static str, MigrationPlan)> {
     use macportsbrew_domain::{
-        CommandTarget, Elevation, MigrationStep, Outcome, PlanRisk, Reason, VerificationCheck,
+        Elevation, MigrationStep, Outcome, PlanRisk, Reason, VerificationCheck,
     };
     let MigrationPlan {
         schema_version: _,
@@ -3368,6 +3368,7 @@ fn every_field_edited(plan: &MigrationPlan) -> Vec<(&'static str, MigrationPlan)
         risks: _,
         elevated_steps: _,
         policy_version: _,
+        purpose: _,
         dry_run_only: _,
     } = plan;
     let step = plan
@@ -3377,6 +3378,7 @@ fn every_field_edited(plan: &MigrationPlan) -> Vec<(&'static str, MigrationPlan)
         .expect("a step with a command");
     let MigrationStep {
         primary: _,
+        write: _,
         index: _,
         kind: _,
         provider: _,
@@ -3519,15 +3521,31 @@ fn every_field_edited(plan: &MigrationPlan) -> Vec<(&'static str, MigrationPlan)
             }),
         ),
         (
-            "steps[].commands[].target",
-            cmd(&|c| {
-                c.target = if c.target == CommandTarget::Tool {
-                    CommandTarget::Provider
-                } else {
-                    CommandTarget::Tool
-                };
+            "steps[].write",
+            edit(&|p| {
+                p.steps[step].write = Some(macportsbrew_domain::FileWrite::Shim(
+                    macportsbrew_domain::ShimWrite {
+                        path: "/an/edit".into(),
+                        name: macportsbrew_domain::ShimName::parse("an-edit")
+                            .expect("a legal name"),
+                        operation: macportsbrew_domain::ShimOperation::Create {
+                            target: "/an/edit".into(),
+                        },
+                        slot: macportsbrew_domain::ShimSlot::Absent,
+                        directories: Vec::new(),
+                        reverse: Some(macportsbrew_domain::WriteReverse::RemoveShim {
+                            expect: "/an/edit".into(),
+                        }),
+                    },
+                ));
             }),
         ),
+        (
+            "purpose",
+            edit(&|p| p.purpose = macportsbrew_domain::PlanPurpose::Restore),
+        ),
+        // plan.v3 has one `CommandTarget`. A digest that dropped `target`
+        // cannot be shown by mutating it, because there is no other value.
         ("steps[].commands[].program", cmd(&|c| c.program.push('x'))),
         (
             "steps[].commands[].argv",
@@ -3630,9 +3648,10 @@ fn plan_digest_is_pinned_for_a_fixed_plan() {
 // the policy version went to `2026.11.04-4` when a probe row was removed.
 // Moved by K-4: the plan carries `sourceOwnership` (work order 16 part K, D3).
 // Moved by I-1: the policy version went to `2026.11.22-1` with
-// `shell-builtins.toml` (R-31).
+// `shell-builtins.toml` (R-31). Moved by I-2: `plan.v3` (schema version 3)
+// and the plan's `purpose` (work order 16 part I, I.md).
 const PINNED_DIGEST: &str =
-    "sha256:c9e8c0046b59ade6b1998d3b11317f2bf146c6b0d4941deaf23f8e10b211e26d";
+    "sha256:431f977c0955c7bed906f66001919bb6eb27db9eda8011948509746371a26dda";
 
 #[test]
 fn a_plan_digest_reads_back_as_written_and_nothing_else() {

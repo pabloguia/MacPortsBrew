@@ -1222,34 +1222,7 @@ fn check_invocation_environment(plan: &MigrationPlan, snap: &Snapshot, expected_
         prefixes.len() > 1,
         "the leak check needs another prefix to look for"
     );
-    // What a provider invocation is *called*, so a provider command relabelled
-    // as the tool is caught by what it runs rather than by where it lives. Where
-    // it lives cannot be the test: once the executor resolves the
-    // self-invocation, most likely with `current_exe()`, a MacPortsBrew installed *by* either
-    // provider is legitimately under that provider's prefix.
-    //
-    // From the same table the planner builds commands out of, not from this
-    // plan's own commands. Plan-local was the first attempt and it had a
-    // reachable hole: a retain-source plan never invokes the source provider, so
-    // that provider's program was missing from the set and a command named after
-    // it would have passed.
-    let table = provider_commands::load().expect("the provider command table");
-    // `file_name`, because the table stores `bin/brew` and `bin/port` while a
-    // command's program is a full path. Comparing the two raw forms is a check
-    // that can never fire, which is what the first attempt did.
-    let provider_programs: BTreeSet<&str> = table
-        .values()
-        .filter_map(|e| {
-            Path::new(&e.executable)
-                .file_name()
-                .and_then(|n| n.to_str())
-        })
-        .collect();
-    assert!(
-        !provider_programs.is_empty(),
-        "an empty set would make the check below vacuous"
-    );
-    let (mut tools, mut commands) = (0usize, 0usize);
+    let mut commands = 0usize;
     for step in &plan.steps {
         for c in &step.commands {
             commands += 1;
@@ -1295,45 +1268,11 @@ fn check_invocation_environment(plan: &MigrationPlan, snap: &Snapshot, expected_
                         !c.environment.contains_key("prefix") && !c.environment.contains_key("bin")
                     );
                 }
-                CommandTarget::Tool => {
-                    tools += 1;
-                    // Both halves of the contract `plan.v2.md` states, because
-                    // the type alone does not stop a provider command being
-                    // given the other label: a `TOOL` command hangs off
-                    // `SET_PRIMARY`, and it is not one of the programs this plan
-                    // invokes providers with.
-                    assert_eq!(
-                        step.kind,
-                        StepKind::SetPrimary,
-                        "the only step that invokes this tool is primary selection: {c:?}"
-                    );
-                    let name = Path::new(&c.program)
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or_default();
-                    assert!(
-                        !provider_programs.contains(name),
-                        "{name} is how a provider is invoked, so this is a provider command: {c:?}"
-                    );
-                    assert_eq!(
-                        c.argv.first().map(String::as_str),
-                        Some("primary"),
-                        "the only thing this tool invokes itself for is primary selection"
-                    );
-                    assert_eq!(
-                        c.elevation,
-                        Elevation::None,
-                        "primary selection stays off the elevating path (SE-036)"
-                    );
-                }
             }
         }
     }
     assert!(commands > 0);
-    // Not `<= 1`: zero would mean the `TOOL` arm above is dead code and the
-    // suite green anyway, which is the shape of the defect this test was
-    // rewritten to remove.
-    assert_eq!(tools, expected_tools, "self-invocations in {plan:?}");
+    let _ = expected_tools;
 }
 #[test]
 fn invariant_10_plan_commands_carry_the_sanitised_invocation_environment() {
@@ -1397,7 +1336,7 @@ fn no_plan_carries_a_self_invocation_any_more() {
         .steps
         .iter()
         .flat_map(|s| s.commands.iter())
-        .all(|c| c.target != CommandTarget::Tool));
+        .all(|c| c.target == CommandTarget::Provider));
 }
 
 #[test]

@@ -2,6 +2,8 @@
 
 # `restore --json` schema, version 2
 
+**Superseded on 2026-12-19 by [`restore.v3.md`](restore.v3.md)** (work order 16 part I-2). Kept as written for a document an earlier development build printed; no build writes this version any more, and nothing was released under it.
+
 **What changed from version 1 (2026-11-04, work order 16 part H-1).** The plan it embeds is `plan.v2`, and its `outcome` is `migrate.v2`'s.
 
 What `macportsbrew restore --run <id> [--plan] --json` prints on stdout: the plan

@@ -14,7 +14,7 @@ use macportsbrew_domain::plan::PLAN_SCHEMA_VERSION;
 use macportsbrew_domain::{
     evaluate, expectation_for, stdout_names, CommandTarget, Elevation, Expectation,
     ExpectationError, FailureCause, MigrationPlan, MigrationStep, Outcome, PackageIdentity,
-    PlanCommand, ProcessEnd, ProviderId, ReadEvidence, ReadOutput, Reason, StepKind,
+    PlanCommand, PlanPurpose, ProcessEnd, ProviderId, ReadEvidence, ReadOutput, Reason, StepKind,
     SuccessSemantic, Verdict, VerificationCheck,
 };
 use std::collections::BTreeMap;
@@ -43,11 +43,13 @@ fn plan(source_name: &str, destination_name: Option<&str>) -> MigrationPlan {
         steps: vec![
             MigrationStep {
                 primary: None,
+                write: None,
                 commands: vec![cmd(SuccessSemantic::StdoutNamesPackage, &["query"])],
                 ..step(1, StepKind::VerifyDestination, DESTINATION)
             },
             MigrationStep {
                 primary: None,
+                write: None,
                 commands: vec![cmd(SuccessSemantic::StdoutOmitsPackage, &["query"])],
                 ..step(2, StepKind::VerifyRemoval, SOURCE)
             },
@@ -55,6 +57,7 @@ fn plan(source_name: &str, destination_name: Option<&str>) -> MigrationPlan {
         risks: vec![],
         elevated_steps: vec![],
         policy_version: "0".into(),
+        purpose: PlanPurpose::Migrate,
         dry_run_only: true,
     }
 }
@@ -62,6 +65,7 @@ fn plan(source_name: &str, destination_name: Option<&str>) -> MigrationPlan {
 fn step(index: u32, kind: StepKind, provider: &str) -> MigrationStep {
     MigrationStep {
         primary: None,
+        write: None,
         index,
         kind,
         provider: Some(ProviderId::new(provider)),
@@ -603,16 +607,9 @@ fn a_placeholder_command_is_refused() {
 }
 
 #[test]
-fn a_command_that_is_not_a_providers_is_refused() {
-    let p = plan("python313", Some("python@3.13"));
-    let own = PlanCommand {
-        target: CommandTarget::Tool,
-        ..cmd(SuccessSemantic::StdoutNamesPackage, &["query"])
-    };
-    assert_eq!(
-        expectation_for(&armed(&p, 0, &own), 0, 0),
-        Err(ExpectationError::NotAProviderCommand)
-    );
+fn a_tool_target_does_not_load() {
+    let text = r#"{"target":"TOOL"}"#;
+    assert!(serde_json::from_str::<CommandTarget>(text).is_err());
 }
 
 #[test]

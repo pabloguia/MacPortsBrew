@@ -25,6 +25,82 @@ fn label(ctx: &Context, id: &str) -> String {
     ctx.messages.render_id(id)
 }
 
+/// The path, target and reverse of a layer-4 write, escaped. The planner
+/// emits no write in this build; the view is ready for the slice that does.
+fn write_lines(ctx: &Context, write: &macportsbrew_domain::FileWrite, out: &mut impl Write) {
+    let _ = writeln!(
+        out,
+        "       {}",
+        ctx.messages
+            .render("plan.write_path", &params(&[("path", shown(write.path()))]))
+    );
+    match write {
+        macportsbrew_domain::FileWrite::Shim(w) => {
+            for directory in &w.directories {
+                let _ = writeln!(
+                    out,
+                    "       {}",
+                    ctx.messages
+                        .render("plan.write_path", &params(&[("path", shown(directory))]))
+                );
+            }
+            let target = match &w.operation {
+                macportsbrew_domain::ShimOperation::Create { target } => Some(target.as_str()),
+                macportsbrew_domain::ShimOperation::Replace { from, target } => {
+                    let _ = writeln!(
+                        out,
+                        "       {}",
+                        ctx.messages
+                            .render("plan.write_target", &params(&[("target", shown(from))]))
+                    );
+                    Some(target.as_str())
+                }
+                macportsbrew_domain::ShimOperation::Remove { expect } => Some(expect.as_str()),
+            };
+            if let Some(target) = target {
+                let _ = writeln!(
+                    out,
+                    "       {}",
+                    ctx.messages
+                        .render("plan.write_target", &params(&[("target", shown(target))]))
+                );
+            }
+        }
+        macportsbrew_domain::FileWrite::PathBlock(w) => {
+            let _ = writeln!(out, "       {}", shown(&w.preview));
+        }
+    }
+    let reverse = match write {
+        macportsbrew_domain::FileWrite::Shim(w) => w.reverse.as_ref(),
+        macportsbrew_domain::FileWrite::PathBlock(w) => w.reverse.as_ref(),
+    };
+    if let Some(reverse) = reverse {
+        let text = match reverse {
+            macportsbrew_domain::WriteReverse::RemoveShim { expect } => ctx.messages.render(
+                "plan.write_reverse_remove_shim",
+                &params(&[("expect", shown(expect))]),
+            ),
+            macportsbrew_domain::WriteReverse::RestoreShim { from } => ctx.messages.render(
+                "plan.write_reverse_restore_shim",
+                &params(&[("from", shown(from))]),
+            ),
+            macportsbrew_domain::WriteReverse::RemoveBlock => {
+                label(ctx, "plan.write_reverse_remove_block")
+            }
+            macportsbrew_domain::WriteReverse::RestoreBlock { previous } => ctx.messages.render(
+                "plan.write_reverse_restore_block",
+                &params(&[("previous", shown(previous))]),
+            ),
+        };
+        let _ = writeln!(
+            out,
+            "       {}",
+            ctx.messages
+                .render("plan.write_reverse", &params(&[("reverse", text)]))
+        );
+    }
+}
+
 /// Snapshot-derived text printed outside a catalogue parameter, escaped the
 /// way `Messages::render` escapes every parameter: one classification
 /// (`macportsbrew_domain::text`), one escape, so a cell, an argv or an evidence
@@ -517,21 +593,6 @@ pub fn plan(ctx: &Context, plan: &MigrationPlan) -> String {
             // following the plan by hand is told what to do instead of being
             // shown a `$` line that fails (pass 10, truth sweep H1). The plan
             // and its `--json` form are unchanged.
-            if c.target == macportsbrew_domain::CommandTarget::Tool {
-                let provider = step
-                    .provider
-                    .as_ref()
-                    .map_or_else(String::new, ToString::to_string);
-                let _ = writeln!(
-                    out,
-                    "       {}",
-                    ctx.messages.render(
-                        "plan.tool_command_absent",
-                        &params(&[("provider", provider)])
-                    )
-                );
-                continue;
-            }
             // An illustration is marked where it is read. A plan built against
             // a provider that was not detected carries commands no executor
             // could run, and they read exactly like the real ones (F-20).
@@ -603,6 +664,9 @@ pub fn plan(ctx: &Context, plan: &MigrationPlan) -> String {
         if let Some(decision) = &step.primary {
             primary_lines(ctx, decision, &mut out);
         }
+        if let Some(write) = &step.write {
+            write_lines(ctx, write, &mut out);
+        }
         if step.kind == StepKind::ManualReview {
             let _ = writeln!(out, "       {}", label(ctx, "plan.stops_here"));
         }
@@ -673,6 +737,8 @@ fn step_key(value: StepKind) -> &'static str {
         StepKind::AddDestination => "step.add_destination",
         StepKind::VerifyDestination => "step.verify_destination",
         StepKind::SetPrimary => "step.set_primary",
+        StepKind::WriteShim => "step.write_shim",
+        StepKind::WritePathBlock => "step.write_path_block",
         StepKind::VerifyResolution => "step.verify_resolution",
         StepKind::RemoveSource => "step.remove_source",
         StepKind::VerifyRemoval => "step.verify_removal",
@@ -720,6 +786,16 @@ fn primary_lines(ctx: &Context, decision: &macportsbrew_domain::PrimaryDecision,
         }
         PrimaryDecision::NoExecutables => {
             let _ = writeln!(out, "       = {}", label(ctx, "primary.no_executables"));
+        }
+        PrimaryDecision::ShimPlanned { executables, .. } => {
+            let _ = writeln!(
+                out,
+                "       = {}",
+                ctx.messages.render(
+                    "primary.shim_planned",
+                    &params(&[("executables", names(executables))])
+                )
+            );
         }
         PrimaryDecision::Refused {
             reasons, package, ..

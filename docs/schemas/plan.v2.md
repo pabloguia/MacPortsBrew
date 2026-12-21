@@ -1,5 +1,7 @@
 # `plan` schema, version 2
 
+**Superseded on 2026-12-19 by [`plan.v3.md`](plan.v3.md)** (work order 16 part I-2). Kept as written for a document an earlier development build printed; no build writes this version any more, and nothing was released under it.
+
 **What changed from version 1 (2026-11-04, work order 16 part H-1, SE-113).** `LIVENESS_PROBE`'s `flag` became `argv`, a rename and a type change; `LIVENESS_PROBE_SKIPPED` is new; the check table below says what the four checks of DP-051 assert now. A consumer of version 1 reads [`plan.v1.md`](plan.v1.md). A plan carrying another version is refused (`SCHEMA_VERSION_NOT_THIS_BUILDS`).
 
 Emitted by `macportsbrew plan <package> --to <provider> --json`. Derived from
@@ -581,7 +583,7 @@ internally tagged union, so the tag repeats the field name. Taken from
 longer plan it: since work order 16 part D a replayed source row that declares no
 service answers the service question `UNKNOWN` and is refused, DP-032):
 
-<!-- sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json plan htop --to macports at=/steps/2/commands/0 -->
+<!-- superseded sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json plan htop --to macports at=/steps/2/commands/0 -->
 ```json
 {
   "target": {
@@ -616,12 +618,12 @@ capture records no executable list for `htop`, so the decision refuses the
 package as a whole (`EXECUTABLES_UNKNOWN`) and the plan carries no
 `VERIFY_RESOLUTION`. The two checked fields:
 
-<!-- sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json plan htop --to macports at=/steps/3/primary/decision -->
+<!-- superseded sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json plan htop --to macports at=/steps/3/primary/decision -->
 ```json
 "REFUSED"
 ```
 
-<!-- sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json plan htop --to macports at=/steps/3/primary/package -->
+<!-- superseded sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json plan htop --to macports at=/steps/3/primary/package -->
 ```json
 "EXECUTABLES_UNKNOWN"
 ```
@@ -645,7 +647,7 @@ inherits from item 3 above. Note `argv` carries **no package name**: the
 `--remove-source`, since work order 16 part K-3 (SE-114) the only way a plan carries the
 removal steps:
 
-<!-- sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json plan htop --to macports --remove-source at=/steps/5 -->
+<!-- superseded sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json plan htop --to macports --remove-source at=/steps/5 -->
 ```json
 {
   "index": 6,
@@ -884,7 +886,7 @@ block nothing; asked for with `--remove-source`, they would be a second
 `MANUAL_REVIEW` (INV-04). The one step is `MANUAL_REVIEW`, so the plan is
 entirely non-mutating and the command exits 4:
 
-<!-- sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json plan curl --to macports exit=4 -->
+<!-- superseded sample: --from-snapshot fixtures/snapshots/both-providers-intel-macos26-live.json --json plan curl --to macports exit=4 -->
 ```json
 {
   "schemaVersion": 2,
