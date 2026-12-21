@@ -1,11 +1,13 @@
 # R-19 — What the release workflow can rely on: notarisation, reproducible builds, deployment target, packaging, runners
 
 - **Status:** partially answered — every question is answered by citation or
-  observation except four residuals that need a Developer ID identity, an
-  offline quarantined machine, or a real install (see "Cannot determine").
+  observation except residuals that need a Developer ID identity, an
+  offline quarantined machine, a real install, or a `gh` minimum macOS that
+  GitHub's documentation and release notes do not name (see "Cannot determine"
+  and the addendum of 2026-12-21).
   Two R-11 questions close here, one R-11 "correction" is itself overturned,
   and R-11's last behavioural question stays `UNRESOLVED`.
-- **Answered on:** 2026-10-10
+- **Answered on:** 2026-10-10; addendum 2026-12-21
 - **Machine:** macOS 26.7.1 (25G241), x86_64; Xcode 26.5 (17F42) selected at
   `/Applications/Xcode.app/Contents/Developer`, SDK 26.5, Command Line Tools
   26.6.0.0.1781586589, `ld` PROJECT:ld-1267; rustc 1.98.0 (88d9e12ae
@@ -1105,3 +1107,337 @@ and the step still fails closed under `set -euo pipefail` if they do not hold.
 
 Re-check when macOS or the runner image moves, when `/usr/bin/openssl` stops
 being LibreSSL, or if the import step's text changes.
+
+## Addendum, 2026-12-21 — attestation docs, `gh` minimum macOS, 10.12 `shasum --ignore-missing`
+
+- **Machine:** Linux cloud VM, no macOS. Citations only. Neither Homebrew nor
+  MacPorts was invoked. No 10.12 machine was available, so the `shasum` finding
+  is from Apple's published sources, not from running `/usr/bin/shasum` on
+  Sierra.
+- **Read on:** 2026-12-21.
+- **Asked:** three hedges the first tag still carried, and that official
+  documentation might settle: GitHub's artifact-attestation documentation for
+  `attest-build-provenance` and `gh attestation verify`; `gh`'s minimum macOS
+  from its own release notes; whether 10.12's `shasum` accepts
+  `--ignore-missing`. Behaviour that needs a quarantined offline Mac, a
+  Standard-account `.pkg` install, or a Gatekeeper observation is outside this
+  addendum and stays as the earlier "Cannot determine" left it.
+
+### Evidence, 2026-12-21
+
+All web sources and repository files below were read on 2026-12-21.
+
+#### A1 — GitHub Docs: generate and verify a build provenance attestation
+
+*Using artifact attestations to establish provenance for builds*,
+<https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations>
+and the older path that still serves the same page,
+<https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds>:
+
+> To generate an artifact attestation, you must:
+> - Ensure you have the appropriate permissions configured in your workflow.
+> - Include a step in your workflow that uses the `attest` action.
+
+The binary example uses:
+
+```yaml
+permissions:
+  id-token: write
+  contents: read
+  attestations: write
+```
+
+and `uses: actions/attest@v4` with `subject-path: 'PATH/TO/ARTIFACT'`.
+
+> You can validate artifact attestations for binaries and container images and validate SBOM attestations using the GitHub CLI.
+
+> These commands assume you are in an online environment.
+
+The binary verify example is:
+
+```
+gh attestation verify PATH/TO/YOUR/BUILD/ARTIFACT-BINARY -R ORGANIZATION_NAME/REPOSITORY_NAME
+```
+
+#### A2 — the pinned `actions/attest-build-provenance` action
+
+README at the pin the release workflow uses,
+<https://raw.githubusercontent.com/actions/attest-build-provenance/4d101475d8b20a2381f78447822ac1eab6504dd8/README.md>
+(v4.2.2):
+
+> As of version 4, `actions/attest-build-provenance` is simply a wrapper on top of `actions/attest`.
+
+> Existing applications may continue to use the `attest-build-provenance` action, but new implementations should use `actions/attest` instead.
+
+> Attestations can be verified using the `attestation` command in the GitHub CLI.
+
+`action.yml` at the same commit,
+<https://raw.githubusercontent.com/actions/attest-build-provenance/4d101475d8b20a2381f78447822ac1eab6504dd8/action.yml>:
+
+> Path to the artifact serving as the subject of the attestation. Must specify exactly one of "subject-path", "subject-digest", or "subject-checksums".
+
+> Path to checksums file containing digest and name of subjects for attestation. Must specify exactly one of "subject-path", "subject-digest", or "subject-checksums".
+
+The composite step calls `actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d` (comment: v4.2.1) and forwards `subject-path`, `subject-digest` and `subject-checksums`.
+
+The v4.2.2 README points at v3.2.0 for the previous documentation. That README,
+<https://raw.githubusercontent.com/actions/attest-build-provenance/v3.2.0/README.md>,
+still documents `subject-path` and `subject-checksums`, and:
+
+> If you are using tools like goreleaser or jreleaser which generate a checksums file you can identify the attestation subjects by passing the path of the checksums file to the `subject-checksums` input. Each of the artifacts identified in the checksums file will be listed as a subject for the attestation.
+
+> The file referenced by the `subject-checksums` input must conform to the same format used by the shasum tools. Each subject should be listed on a separate line including the hex-encoded digest (either SHA256 or SHA512), a space, a single character flag indicating either binary (`*`) or text (` `) input mode, and the filename.
+
+#### A3 — `actions/attest` v4.2.1, the action the pin wraps
+
+<https://raw.githubusercontent.com/actions/attest/v4.2.1/README.md>:
+
+> Path to checksums file containing digest and name of subjects for attestation.
+
+The same checksums-file paragraph as A2: each listed artifact is a subject; the file is `shasum` format (digest, space, `*` or space, filename). Default mode with no SBOM or custom predicate is SLSA build provenance. Verify with `gh attestation`.
+
+#### A4 — GitHub CLI manual, `gh attestation verify`
+
+<https://cli.github.com/manual/gh_attestation_verify>:
+
+> At a minimum, this command requires either:
+> - the `--owner` flag (e.g. --owner github), or
+> - the `--repo` flag (e.g. --repo github/example)
+
+> Ideally, the path of the signer workflow is also validated using the `--signer-workflow` or `--cert-identity` flags.
+
+> By default, this command enforces the `https://slsa.dev/provenance/v1` predicate type.
+
+Options, as printed on that page:
+
+> `-R`, `--repo <string>`: Repository name in the format /
+
+> `--signer-workflow <string>`: Enforce that the workflow that signed the attestation matches the provided value ([host/] / / / /)
+
+> `--source-ref <string>`: Enforce that the git ref associated with the source repository matches the provided value
+
+Example: `gh attestation verify example.bin --repo github/example`.
+
+The index page <https://cli.github.com/manual/gh_attestation> lists `gh attestation verify` among the attestation commands.
+
+The release workflow (`.github/workflows/release.yml`, draft job) sets
+`contents: write`, `id-token: write` and `attestations: write`, then runs the
+pinned action once with `subject-checksums` pointing at `SHA256SUMS` and twice
+with `subject-path` pointing at `SHA256SUMS` and at `SIGNING-RECORD.txt`.
+`scripts/build-release.sh` writes each architecture's checksum file with
+`shasum -a 256`. The README verify line is:
+
+```
+gh attestation verify macportsbrew-X.Y.Z-<arch> --repo <owner>/<repo> --signer-workflow <owner>/<repo>/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z
+```
+
+#### A5 — `gh` minimum macOS: install notes and release notes
+
+GitHub CLI README, <https://raw.githubusercontent.com/cli/cli/trunk/README.md>:
+
+> GitHub CLI is supported for users on GitHub.com, GitHub Enterprise Cloud, and supported GitHub Enterprise Server versions, with support for macOS, Windows, and Linux.
+
+No macOS version is named.
+
+*Installing gh on macOS*,
+<https://raw.githubusercontent.com/cli/cli/v2.108.0/docs/install_macos.md>:
+Homebrew (`brew install gh`) and precompiled binaries on the releases page,
+including a universal installer. No minimum macOS is named. The page notes
+that as of May 29th the Mac OS installer `.pkg` files are unsigned.
+
+*About GitHub CLI*,
+<https://docs.github.com/en/github-cli/github-cli/about-github-cli>:
+installation "see the GitHub CLI repository". No minimum macOS.
+
+GitHub CLI 2.108.0 release notes,
+<https://github.com/cli/cli/releases/tag/v2.108.0>, published 2026-12-16:
+security fixes, auth, skills, event streams. No macOS minimum. Assets include
+`gh_2.108.0_macOS_amd64.zip`, `gh_2.108.0_macOS_arm64.zip` and
+`gh_2.108.0_macOS_universal.pkg`.
+
+The releases index page sampled the same day likewise names no minimum.
+
+Historical note, not a current floor: v2.0.0,
+<https://github.com/cli/cli/releases/tag/v2.0.0>, published 2021-08-24:
+
+> Require Go 1.16+ #4175 - drops support for OS X El Capitan
+
+That sentence drops 10.11. It does not name a later minimum.
+
+#### A6 — a macOS 12 check that is not a documented runtime floor
+
+`script/pkgmacos` at v2.108.0,
+<https://raw.githubusercontent.com/cli/cli/v2.108.0/script/pkgmacos>:
+
+```
+# check os requirements: is running macOS 12+ and pkgbuild + productbuild are available
+...
+if (( major_version < 12 )); then
+ echo "This script requires macOS 12 or later. You are running macOS ${os_version}." >&2
+ exit 1
+fi
+```
+
+That is the script that *builds* the universal `.pkg`. It is not an install
+note and not a release note.
+
+Go's current macOS floor, <https://go.dev/wiki/MinimumRequirements>, read the
+same day: Go 1.27 and later require macOS 13; Go 1.25 and 1.26 require
+macOS 12. The release plan already forbade inferring `gh`'s floor from Go.
+This addendum does not use that page to close the hedge.
+
+An open GitHub CLI issue (#10998) discusses the universal installer on
+macOS 11 and older. An issue thread is not a release note and is not used
+here as a settled minimum.
+
+#### A7 — which Perl macOS 10.12 shipped
+
+`apple-oss-distributions/distribution-macOS`, `.gitmodules` at branch
+`macos-10126`, maps submodule `perl` to
+`https://github.com/apple-oss-distributions/perl`. Gitlink SHAs from
+`GET /repos/apple-oss-distributions/distribution-macOS/contents?ref=<branch>`:
+
+| Branch | `perl` gitlink | Commit subject |
+|---|---|---|
+| `macos-1012`, `macos-10121`, `macos-10122`, `macos-10123` | `2e74136dcf43aeccc334c5ea30329c6d8801a265` | `perl-107` |
+| `macos-10124`, `macos-10125`, `macos-10126` | `a495d03032a01f2ebcf9c3c0e45df73affafe938` | `perl-107.50.3` |
+
+The same listing names `CPAN` at
+`3884554aa2bf37cb64d29189b3c557bbee652a4f` and `CPANInternal` at
+`bce26e57f7408b3a23a4181b72046d06841557f8` on every 10.12 branch above.
+
+Sources extracted from the GitHub archives of those two perl commits:
+
+- <https://github.com/apple-oss-distributions/perl/archive/2e74136dcf43aeccc334c5ea30329c6d8801a265.tar.gz>
+- <https://github.com/apple-oss-distributions/perl/archive/a495d03032a01f2ebcf9c3c0e45df73affafe938.tar.gz>
+
+`Platforms/MacOSX/Makefile.inc` in both trees:
+
+```
+DEFAULT = 5.18
+KNOWNVERSIONS = 5.16 5.18
+```
+
+`5.18/perl.plist` records `OpenSourceVersion` `5.18.2`. `5.16/perl.plist`
+records `5.16.3`. `5.18/hints.append` sets `bin='/usr/bin'`.
+
+#### A8 — the `shasum` those trees build
+
+Perl 5.18.2 `utils/shasum.PL` copies `cpan/Digest-SHA/shasum` into the
+generated script. `utils.lst` lists `utils/shasum`. `utils/Makefile.SH`
+builds `shasum` from `shasum.PL`.
+
+SHA-256 of the extracted `cpan/Digest-SHA/shasum` files (identical across
+perl-107 and perl-107.50.3 for each Perl version):
+
+| Tree | Digest::SHA `shasum` | SHA-256 |
+|---|---|---|
+| 5.18.2 | Version 5.84, 9 Mar 2013 | `0003016917fceed1d3549474a3bcd8cecb7e50e36b2e084870018650160ce285` |
+| 5.16.3 | Version 5.71, 29 Feb 2012 | `9a0cacaca38947f485ff91d5eeee3a88b9c41860644aba9019ebe1802ad863fc` |
+
+Neither file contains the strings `ignore-missing` or `ignore_missing`.
+The 5.18.2 synopsis lists, for verifying checksums, only `--status` and
+`--warn`. `GetOptions` accepts `b|binary`, `c|check`, `t|text`,
+`a|algorithm=i`, `s|status`, `w|warn`, `h|help`, `v|version`,
+`p|portable`, `0|01`. Failure of `GetOptions` calls `usage(1, "")`.
+The 5.16.3 script has the same option set.
+
+Apple `fix/` directories in both perl trees: no file mentions `shasum`,
+`Digest-SHA`, `Digest::SHA` or `ignore-missing`.
+
+The 5.18 update modules in perl-107 are CPAN-Meta and Scalar-List-Utils.
+The 5.16 updates do not include Digest-SHA.
+
+`apple-oss-distributions/CPAN` tree
+`3884554aa2bf37cb64d29189b3c557bbee652a4f` (recursive listing): Digest-SHA1
+2.13 is present; Digest-SHA is not. `CPANInternal` tree
+`bce26e57f7408b3a23a4181b72046d06841557f8`: no path contains `SHA` or
+`shasum`.
+
+#### A9 — when `--ignore-missing` entered Digest::SHA
+
+Digest::SHA Changes for 6.04,
+<https://web.do.metacpan.org/release/MSHELOR/Digest-SHA-6.04/raw/Changes?download=1>:
+
+```
+6.01 Mon Dec 25 00:08:08 MST 2017
+ - added "--ignore-missing" and "--strict" options to shasum
+ -- consistent with GNU coreutils
+```
+
+Current `shasum` documentation, <https://perldoc.perl.org/shasum.txt>,
+Version 6.04, lists `--ignore-missing`. Perl 5.18.2's own page,
+<https://perldoc.perl.org/5.18.2/shasum.html>, lists only `--status` and
+`--warn` among the verify options. The 5.18.2 source at
+<https://raw.githubusercontent.com/Perl/perl5/v5.18.2/cpan/Digest-SHA/shasum>
+is Version 5.84 and has the same `GetOptions` list as A8.
+
+### Findings, 2026-12-21
+
+1. **Attestation docs settle the flags the release notes rely on.** GitHub
+   Docs describe generating a provenance attestation with `id-token: write`
+   and `attestations: write`, and verifying with `gh attestation verify`
+   plus a repository (`-R` / `--repo`). The pinned
+   `actions/attest-build-provenance` v4.2.2 is a wrapper around
+   `actions/attest`; its `action.yml` documents `subject-path` and
+   `subject-checksums` as alternative subject inputs. The checksums file
+   must be `shasum` format, and each listed artifact is a subject. The
+   GitHub CLI manual requires `--owner` or `--repo` and documents
+   `--signer-workflow` and `--source-ref`. The README verify line uses
+   those three flags. Current GitHub Docs examples write `actions/attest`
+   and `-R`; this repository pins the v4.2.2 wrapper and writes `--repo`.
+   Both forms are documented. The Docs note that the online verify command
+   assumes a network. This finding cites the mechanism. It does not report
+   a verification run against a published MacPortsBrew artifact: none
+   exists yet.
+
+2. **`gh`'s minimum macOS is not settled by official documentation.** The
+   CLI README, the macOS install notes for v2.108.0, About GitHub CLI, and
+   the v2.108.0 release notes name no minimum macOS. v2.0.0's notes drop
+   OS X El Capitan; that is a 2021 historical statement, not a current
+   floor. `script/pkgmacos` refuses to *build* the `.pkg` unless the build
+   host is macOS 12 or later; that is a build-host check. Inferring a
+   floor from Go's minimum is the inference the release plan already
+   rejected, and this addendum does not make it. **UNRESOLVED.** What
+   would settle it: a sentence in GitHub CLI's own install documentation
+   or release notes that names the minimum, or a read-only run of the
+   current `gh` binary on the oldest Mac the notes care about.
+
+3. **The `shasum` Apple shipped with macOS 10.12 does not accept
+   `--ignore-missing`.** Every 10.12 point release in Apple's published
+   distribution maps to perl-107 or perl-107.50.3. Both default to Perl
+   5.18 and also ship 5.16. The Digest::SHA `shasum` in those trees is
+   5.84 and 5.71. `--ignore-missing` appears in Digest::SHA 6.01
+   (2017-12-25), years later. Apple's patches and the 10.12 CPAN overlays
+   do not replace that script. An unknown option fails `GetOptions` and
+   exits through `usage(1)`. This is a citation of Apple's sources, not a
+   run on 10.12. A `shasum` the user installed later can differ; the
+   README keeps the compare-by-eye fallback for that case.
+
+### Cannot determine, 2026-12-21
+
+- **`gh` minimum macOS.** Official install notes and current release notes
+  are silent. See finding 2. **UNRESOLVED.**
+- **R-11 Q5**, the nested ticket, CDHash stability, the home-domain `.pkg`
+  install location, and the other residuals in the 2026-10-10 "Cannot
+  determine" section. This addendum did not observe them.
+- **A live 10.12 `/usr/bin/shasum --ignore-missing`.** No 10.12 machine was
+  used. Finding 3 rests on the shipped sources.
+
+### Impact on the specification, 2026-12-21
+
+- Satisfies SE-014's condition that GitHub's artifact-attestation
+  documentation be cited with a read date. `08-distribution-and-project.md`
+  is unchanged.
+- The research checklist's R-19 entry records findings 1 and 3 and leaves
+  finding 2 open.
+- README "Checking what you downloaded" drops the uncited "probably macOS
+  12" and states finding 3. The offline bare-executable sentence and the
+  `.pkg` "being confirmed" sentence are unchanged.
+
+### Re-check when, 2026-12-21
+
+- GitHub changes the attest action inputs, the `gh attestation verify`
+  flags, or publishes a minimum macOS for `gh`.
+- Apple's 10.12 sources are no longer the ones this addendum hashed, or a
+  later macOS replaces `/usr/bin/shasum`.

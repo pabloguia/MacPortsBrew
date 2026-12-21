@@ -414,7 +414,7 @@ read from std's source), so a spawned provider cannot keep the lock alive there;
 re-check on a toolchain bump.
 
 ### R-19 · What the release workflow can rely on: notarisation, reproducible builds, deployment target, packaging, runners
-*Partially answered 2026-10-10 — `docs/research/R-19-release-toolchain.md`.*
+*Partially answered 2026-10-10; addendum 2026-12-21 — `docs/research/R-19-release-toolchain.md`.*
 Continues R-11; blocks the implementation pass that writes the release workflow.
 Answers:
 - **R-11 Q4 is closed.** The hardened runtime documents no exception for
@@ -438,6 +438,15 @@ Answers:
 - **Packaging.** Extract with documented `pkgutil --expand` plus `tar`. Use
   `-fs HFS+` for the x86_64 `.dmg`. GitHub's keychain recipe puts passwords in
   argv, against ADR-0005.
+- **Attestation inputs and verify flags (2026-12-21).** The pinned
+  `actions/attest-build-provenance` v4.2.2 `action.yml` accepts exactly one of
+  `subject-path`, `subject-digest` or `subject-checksums`. `subject-checksums`
+  is a path to a checksums file in `shasum` format. `gh attestation verify`
+  requires `--owner` or `--repo`; `--signer-workflow` and `--source-ref` are
+  documented flags. Sources and the read date are in the R-19 addendum.
+- **macOS 10.12 `shasum` (2026-12-21).** Apple's Perl sources for 10.12
+  through 10.12.6 ship Digest::SHA `shasum` 5.84 (default Perl 5.18) and 5.71
+  (alternate Perl 5.16). Neither implements `--ignore-missing`.
 
 Left open:
 - R-11 Q5 (offline, quarantined, unstapled CLI).
@@ -445,6 +454,8 @@ Left open:
 - Developer ID CDHash stability.
 - How a home-domain `.pkg` places `--install-location`.
 - Feeding `security` passwords by stdin.
+- `gh`'s minimum macOS. GitHub CLI install notes, About GitHub CLI, and the
+  v2.108.0 release notes, read 2026-12-21, do not name one. **UNRESOLVED.**
 
 ### R-20 · Which read-only provider read proves that a package is the active (linked) installation
 *Answered 2026-10-18 for what this machine holds; partially for the states it

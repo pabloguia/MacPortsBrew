@@ -270,11 +270,15 @@ gh attestation verify macportsbrew-X.Y.Z-<arch> --repo <owner>/<repo> --signer-w
 shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
-`gh` (GitHub's command-line tool) probably needs macOS 12 or later; on an older
-Mac, run the first line on any other computer against the same file. If your
-`shasum` refuses `--ignore-missing`, compare `shasum -a 256 <file>` with that
-file's line in `SHA256SUMS`. The attestation and Apple's notarisation establish
-where a file came from; `SHA256SUMS` only shows the download was not damaged.
+`gh` (GitHub's command-line tool): its install notes and the GitHub CLI
+release notes, read 2026-12-21, do not name a minimum macOS. If this Mac
+cannot run the first line, run it on any other computer against the same
+file. On macOS 10.12, the `shasum` Apple shipped does not accept
+`--ignore-missing` (Apple's Perl sources for 10.12 through 10.12.6, read
+2026-12-21); compare `shasum -a 256 <file>` with that file's line in
+`SHA256SUMS`. If a later `shasum` refuses the flag, do the same. The
+attestation and Apple's notarisation establish where a file came from;
+`SHA256SUMS` only shows the download was not damaged.
 `SIGNING-RECORD.txt` records the team identifier, the certificate fingerprint,
 the notarisation submission of the bare executable, the `.pkg` and the `.dmg`,
 and the toolchain that built it.
