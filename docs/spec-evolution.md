@@ -2499,7 +2499,8 @@ change is made. Silent deviation remains the one unrecoverable error.
 - Status: accepted
 - Date / Pass: 2026-09-02 / pre-implementation review; extended 2026-09-02 /
   01-FOUNDATION-PASS; resolved 2026-09-02 /
-  02-ARCHITECTURE-REVIEW-PASS
+  02-ARCHITECTURE-REVIEW-PASS; extended 2026-12-21 / v0.1.0 release
+  research
 - Original assumption: ship binaries and checksums via GitHub Releases.
 - Change: signing/notarisation versus ad-hoc signing plus honest quarantine
   instructions is a required, recorded decision before the first release
@@ -2555,11 +2556,25 @@ change is made. Silent deviation remains the one unrecoverable error.
   established — R-10 mentions `attestations` only as a `permissions:` scope, so
   cite GitHub's artifact-attestation documentation with a read date before the
   release workflow relies on it.
+- Extended 2026-12-21: that citation now exists. R-19's addendum of
+  2026-12-21 cites GitHub Docs, the pinned `actions/attest-build-provenance`
+  v4.2.2 `action.yml` and README, the `actions/attest` v4.2.1 README for the
+  `subject-checksums` format, and the GitHub CLI manual for
+  `gh attestation verify --repo`, `--signer-workflow` and `--source-ref`,
+  all read 2026-12-21. The MUST in `08-distribution-and-project.md` is
+  unchanged. The same addendum records that GitHub's documentation and the
+  current GitHub CLI release notes, read 2026-12-21, do not name a minimum
+  macOS for `gh`, and that Apple's Perl sources for macOS 10.12 through
+  10.12.6, read 2026-12-21, ship a `shasum` that does not implement
+  `--ignore-missing`. Those two findings change what the README may claim;
+  they do not change a specification MUST.
 - Evidence: `docs/research/R-9-gatekeeper-and-distribution.md`, observations
   O-3, O-5, O-6, O-7 and O-11 on this machine, and citations C-1, C-2, C-5,
   C-6, C-7 and C-8, all 2026-09-02. Cite Gatekeeper as
   <https://support.apple.com/guide/security/gatekeeper-and-runtime-protection-sec5599b66df/web>;
   the `developer.apple.com/documentation/security/…` form returns 404.
+  Attestation and the two 2026-12-21 citations:
+  `docs/research/R-19-release-toolchain.md`, addendum of 2026-12-21.
 - User impact: the first-run instructions describe a mechanism the user can
   verify, instead of one that would not survive contact with `curl`.
 
