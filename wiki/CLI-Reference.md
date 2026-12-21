@@ -4,9 +4,11 @@
 shorter name** — installed alongside, not a wrapper, and behaving identically.
 Everything below works under either.
 
-Every command on this page changes nothing in either package manager,
-`migrate --yes` included: it is the one command that asks for execution, and
-its gate refuses every plan this build produces. Two commands write a file you
+Every command on this page changes nothing in either package manager.
+`migrate --yes` asks for execution and its gate refuses every plan this build
+produces. `restore --run` without `--plan` looks the id up first: an unrecorded
+id answers `RUN_NOT_FOUND` (exit 8); a recorded run would then meet the same
+gate. Two commands write a file you
 asked for — `snapshot` and `doctor --report`. Given a path that already
 exists, they replace it only when it is itself a MacPortsBrew document, and
 refuse anything else. (Every command also creates and removes one empty file
@@ -187,7 +189,7 @@ executed in this build.
 
 | Flag | Effect |
 |---|---|
-| `--plan` | Show the plan and run nothing. Without it the plan is put to the execution gate, which refuses it (exit 4) |
+| `--plan` | Show the plan and run nothing. Without it, an unrecorded well-formed id answers `RUN_NOT_FOUND` (exit 8); a recorded run's plan is put to the execution gate, which refuses it (exit 4). 0.1.0 records no run, so no user of this build meets that refusal |
 | `--run <ID>` | The run, by the id `history` lists |
 | `--snapshot <FILE>` | The additive whole-machine reconcile. **Not in this build** (exit 1) |
 
@@ -236,7 +238,7 @@ Read it back with `--from-snapshot`. The format is documented at
 | `--dry-run` | Show what would be done and change nothing: no file is written either (`snapshot` and `doctor --report` say where they would have written); wins over `--yes`. Nothing in this build changes a provider anyway |
 | `--yes` | Confirm: `migrate` puts its plan to the execution gate instead of only showing it. The gate refuses every plan this build produces, so nothing runs; nothing in this build prompts |
 | `--help`, `-h` | Help. `--help` is the long form, `-h` the summary |
-| `--version`, `-V` | Version. `--version` also prints the policy data version, the target, the commit and, for a build CI numbered, `build <n>`; `-V` prints only the version |
+| `--version`, `-V` | Version. `--version` also prints the policy data version, the target, the commit and, only when the build was compiled with a number, `build <n>`. A 0.1.0 release build is not numbered yet, so it prints the four lines. `-V` prints only the version |
 
 `--no-network` and `--refresh` exist so that a script written today keeps
 working when the network and the cache arrive; they are inert, and the help
@@ -285,8 +287,10 @@ A live command also says what one sample of the providers' own locks answered; s
 
 ## Not in this build
 
-Executing a restore (`restore --run <id>` without `--plan`) is built as far as
-the execution gate, which refuses it; nothing runs. These commands are specified
+Executing a restore is not in this build. `restore --run <id>` without `--plan`
+looks the id up first: an unrecorded id answers `RUN_NOT_FOUND` (exit 8). A
+recorded run would be put to the execution gate, which refuses it (exit 4);
+nothing runs. These commands are specified
 and not yet written — they do not exist in 0.1.0, and running one prints an
 "unrecognized subcommand" error:
 
