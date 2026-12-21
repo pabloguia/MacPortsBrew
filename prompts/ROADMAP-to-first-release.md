@@ -15,23 +15,37 @@ order, which model the owner should start the session with.
 > Anything that can change a user's machine, weaken a gate or ship a supply-chain
 > artifact is high on both. Re-read this table when a newer model family ships.
 
-## Status on 2026-10-27
+## Status on 2026-12-19
 
 **Done:** passes 00–07, 09 (release machinery), 10 (release candidate), 12, 13,
 14 and 15 (merged as PR #13 on 2026-10-25), pass 08 slices 1–5 and slice 6
 part A (PR #22). The read-only build is complete and reviewed. The mutating
-loop is wired behind `THIS_BUILD_DISPATCHES_MUTATIONS = false`; a run takes its
-snapshot and records itself; `history`, `restore --plan` and the stranded-run
-`doctor` finding exist. Nothing has been dispatched on a real machine.
+loop is wired behind `THIS_BUILD_DISPATCHES_MUTATIONS = false`; a run would
+take its snapshot and record itself only past the gate this build never
+passes, so 0.1.0 records no run. `history`, `restore --plan` and the
+stranded-run `doctor` finding exist and read that empty store. Nothing has
+been dispatched on a real machine. The
+release workflow, `scripts/build-release.sh`, `scripts/check-release-workflow.sh`
+and `scripts/check-no-secrets.sh` are installed. Cargo.toml and CHANGELOG name
+`0.1.0`; policy data is `2026.11.22-1`. Required checks on current `main` were
+green on 2026-12-14. There is still no tag and no GitHub release. The release
+path does not yet stamp `MPB_BUILD_NUMBER` (DP-044; guarded files).
 
 **On 2026-10-27 (SE-109)** all thirteen open decisions (DP-028 to DP-051) were
 ruled under the owner's delegation and confirmed by the owner in chat the same
-day. Their rulings are in `docs/decisions-pending.md` (Resolved).
+day. Their rulings are in `docs/decisions-pending.md` (Resolved). Open
+DP-055 and DP-058 block parts of the mutating product; DP-054, DP-056 and
+DP-057 block nothing. None of them blocks a read-only v0.1.0. Mutation
+dispatch stays off.
 
 **Not done:**
 
-- **v0.1.0 is not tagged.** What remains is the owner's: the certificates, the
-  repository settings, the dry run and the tag (see the owner table below).
+- **v0.1.0 is not tagged.** What remains is the owner's: confirm the
+  certificates and the `release-signing` secrets, confirm the remaining
+  repository settings, re-run the unsigned dry run on current `main`, run the
+  Standard-account `.pkg` and Gatekeeper protocols, record the research items
+  the notes still hedge, set the CHANGELOG date, approve signing, and publish
+  the draft (see the owner table below).
 - **Mutations stay off.** The rest of the mutating product is work order 16,
   [`16-complete-mutating-product.md`](16-complete-mutating-product.md). Its
   ledger, `docs/passes/16-progress.md`, is the live status; this sheet does not
